@@ -1,6 +1,8 @@
-import { convertToModelMessages, streamText, type UIMessage } from "ai";
+import { convertToModelMessages, isStepCount, streamText, type UIMessage } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { hasValidSession } from "@/lib/session";
+import { STUDIO_NOVA_INSTRUCTIONS } from "@/lib/system-prompt";
+import { getCurrentTimeTool } from "@/lib/time-tool";
 
 // Ten plik działa tylko na serwerze — klucz nigdy nie trafia do przeglądarki.
 export async function POST(req: Request) {
@@ -39,6 +41,11 @@ export async function POST(req: Request) {
     model: openrouter(model),
     // Cała historia bieżącej rozmowy — model zna poprzednie wiadomości.
     messages: await convertToModelMessages(messages),
+    // Instrukcja Studio Nova trzymana po stronie serwera, poza wiadomościami użytkownika.
+    instructions: STUDIO_NOVA_INSTRUCTIONS,
+    tools: { getCurrentTime: getCurrentTimeTool },
+    // Po wywołaniu narzędzia model dostaje wynik i formułuje odpowiedź.
+    stopWhen: isStepCount(3),
   });
 
   return result.toUIMessageStreamResponse({

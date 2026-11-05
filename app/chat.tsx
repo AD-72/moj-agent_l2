@@ -18,6 +18,12 @@ export default function Chat() {
   });
 
   const busy = status === "submitted" || status === "streaming";
+  // Podczas wywołania narzędzia (np. czasu) asystent nie ma jeszcze tekstu.
+  const last = messages[messages.length - 1];
+  const noTextYet =
+    last?.role === "assistant" &&
+    !last.parts.some((part) => part.type === "text" && part.text.length > 0);
+  const thinking = status === "submitted" || (status === "streaming" && noTextYet);
   const canSend = input.trim().length > 0 && !busy;
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -64,9 +70,7 @@ export default function Chat() {
           </div>
         ))}
 
-        {status === "submitted" && (
-          <p className={styles.waiting}>Chatbot myśli…</p>
-        )}
+        {thinking && <p className={styles.waiting}>Chatbot myśli…</p>}
 
         {error && (
           <p className={styles.error} role="alert">
