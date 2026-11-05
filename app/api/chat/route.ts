@@ -1,6 +1,7 @@
 import { convertToModelMessages, isStepCount, streamText, type UIMessage } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { hasValidSession } from "@/lib/session";
+import { findForbiddenChatContent } from "@/lib/request-guard";
 import { STUDIO_NOVA_INSTRUCTIONS } from "@/lib/system-prompt";
 import { getCurrentTimeTool } from "@/lib/time-tool";
 
@@ -30,6 +31,15 @@ export async function POST(req: Request) {
     if (!Array.isArray(messages) || messages.length === 0) throw new Error();
   } catch {
     return new Response("Nieprawidłowe żądanie: brak wiadomości.", {
+      status: 400,
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
+
+  // Przeglądarka nie może podać roli "system" ani fałszywych części w wiadomościach użytkownika.
+  const forbidden = findForbiddenChatContent(messages);
+  if (forbidden) {
+    return new Response(`Nieprawidłowe żądanie: ${forbidden}.`, {
       status: 400,
       headers: { "Content-Type": "text/plain; charset=utf-8" },
     });

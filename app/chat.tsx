@@ -8,7 +8,6 @@ import styles from "./page.module.css";
 export default function Chat() {
   const router = useRouter();
   const [input, setInput] = useState("");
-  const [leaving, setLeaving] = useState(false);
   // Domyślnie wysyła całą historię rozmowy do /api/chat.
   const { messages, sendMessage, status, error, clearError } = useChat({
     onError: (e) => {
@@ -35,29 +34,9 @@ export default function Chat() {
     setInput("");
   }
 
-  async function handleLogout() {
-    setLeaving(true);
-    try {
-      await fetch("/api/logout", { method: "POST" });
-    } finally {
-      router.refresh();
-    }
-  }
 
   return (
     <>
-      <header className={styles.header}>
-        <h1 className={styles.title}>Mój chatbot</h1>
-        <button
-          className={styles.secondary}
-          type="button"
-          onClick={handleLogout}
-          disabled={leaving}
-        >
-          Wyjdź
-        </button>
-      </header>
-
       <section className={styles.chat} aria-label="Rozmowa" aria-live="polite">
         {messages.map((message) => (
           <div

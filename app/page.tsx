@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { hasValidSession, isAuthConfigured } from "@/lib/session";
-import Chat from "./chat";
 import LoginForm from "./login-form";
 import styles from "./page.module.css";
+import Workspace from "./workspace";
 
 export default function Home() {
   return (
@@ -20,6 +20,6 @@ export default function Home() {
 // więc musi działać wyłącznie przy prawdziwym żądaniu, nigdy w prefetchu.
 async function Gate() {
   await connection();
-  if (await hasValidSession()) return <Chat />;
+  if (await hasValidSession()) return <Workspace />;
   return <LoginForm configured={isAuthConfigured()} />;
 }
