@@ -186,3 +186,39 @@
   font-size: 0.85rem;
   color: #666;
 }
+
+.sources {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #ccc;
+  font-size: 0.9rem;
+}
+
+.sources ul {
+  margin: 4px 0 4px 20px;
+  padding: 0;
+}
+
+.sources a {
+  color: #2563eb;
+  word-break: break-word;
+}
+
+.sources small {
+  color: #666;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.tool {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e0e7ff;
+  color: #1e3a8a;
+}

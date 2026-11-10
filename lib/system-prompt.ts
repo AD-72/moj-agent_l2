@@ -25,6 +25,11 @@ Zasady:
 // Zwykły czat: bez zmian względem poprzedniej wersji.
 export const CHAT_INSTRUCTIONS = `${COMPANY_BASE}
 
+Wyszukiwanie: gdy pytanie dotyczy aktualnych wydarzeń, cen, dat lub faktów,
+których nie jesteś pewien, użyj wyszukiwania i oprzyj odpowiedź na źródłach.
+Ceny, terminy i zasady Pracowni bierz wyłącznie z informacji firmy,
+nigdy z wyszukiwania w internecie.
+
 Na tym etapie odpowiadaj krótkim tekstem: propozycja odpowiedzi
 do klienta oraz informacja, co wymaga sprawdzenia przez pracownika.
 

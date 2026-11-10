@@ -1,9 +1,10 @@
-import { convertToModelMessages, isStepCount, streamText, type UIMessage } from "ai";
+import { convertToModelMessages, isStepCount, streamText } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
+import type { ChatMessage } from "@/lib/chat-types";
 import { hasValidSession } from "@/lib/session";
 import { findForbiddenChatContent } from "@/lib/request-guard";
 import { CHAT_INSTRUCTIONS } from "@/lib/system-prompt";
-import { getCurrentTimeTool } from "@/lib/time-tool";
+import { aktualnyCzasTool, getCurrentTimeTool } from "@/lib/time-tool";
 
 // Ten plik działa tylko na serwerze — klucz nigdy nie trafia do przeglądarki.
 export async function POST(req: Request) {
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
     );
   }
 
-  let messages: UIMessage[];
+  let messages: ChatMessage[];
   try {
     ({ messages } = await req.json());
     if (!Array.isArray(messages) || messages.length === 0) throw new Error();
@@ -53,15 +54,26 @@ export async function POST(req: Request) {
     messages: await convertToModelMessages(messages),
     // Instrukcja firmy (Pracownia z Oknem na Świat) trzymana po stronie serwera, poza wiadomościami użytkownika.
     instructions: CHAT_INSTRUCTIONS,
-    tools: { getCurrentTime: getCurrentTimeTool },
-    // Po wywołaniu narzędzia model dostaje wynik i formułuje odpowiedź.
-    stopWhen: isStepCount(3),
+    tools: {
+      aktualnyCzas: aktualnyCzasTool,
+      getCurrentTime: getCurrentTimeTool,
+      // Wyszukiwanie w internecie wykonuje OpenRouter (narzędzie serwerowe), nie nasz kod.
+      // engine "native" = wyszukiwarka dostawcy modelu (np. Google dla modeli Gemini).
+      webSearch: openrouter.tools.webSearch({ maxResults: 3, engine: "native" }),
+    },
+    // Kilka kroków: wyszukanie / narzędzie czasu, a potem odpowiedź na podstawie wyników.
+    stopWhen: isStepCount(5),
   });
 
-  return result.toUIMessageStreamResponse({
+  return result.toUIMessageStreamResponse<ChatMessage>({
+    // Źródła z wyszukiwania trafiają do przeglądarki jako części "source-url".
+    sendSources: true,
+    // Czas zakończenia odpowiedzi ustawia serwer; czat pokazuje go jako „pobrano:”.
+    messageMetadata: ({ part }) =>
+      part.type === "finish" ? { retrievedAt: new Date().toISOString() } : undefined,
     onError: (error) => {
       console.error("Błąd czatu:", error);
-      return "Model nie odpowiedział. Sprawdź klucz, nazwę modelu i środki na koncie OpenRouter.";
+      return "Model nie odpowiedział. Sprawdź klucz, nazwę modelu i środki na koncie OpenRouter. Wyszukiwanie (engine: native) działa tylko z modelami, które mają własną wyszukiwarkę, np. Gemini.";
     },
   });
 }

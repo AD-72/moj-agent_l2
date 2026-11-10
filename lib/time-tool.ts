@@ -77,7 +77,7 @@ export async function getCurrentTime(timeZone: string = DEFAULT_TIME_ZONE) {
 
 export const getCurrentTimeTool = tool({
   description:
-    "Zwraca aktualną datę i godzinę pobraną z internetu dla podanej strefy czasowej. Użyj, gdy użytkownik pyta o dzisiejszą datę, dzień tygodnia lub godzinę.",
+    "Zwraca aktualną datę i godzinę pobraną z internetu dla podanej strefy czasowej. Użyj TYLKO, gdy użytkownik pyta o czas w strefie innej niż Polska (np. Nowy Jork, Tokio). Dla czasu w Polsce użyj narzędzia aktualnyCzas.",
   inputSchema: z.object({
     timeZone: z
       .string()
@@ -86,4 +86,37 @@ export const getCurrentTimeTool = tool({
       .describe("Strefa czasowa IANA, np. Europe/Warsaw lub America/New_York. Domyślnie Europe/Warsaw."),
   }),
   execute: async ({ timeZone }) => getCurrentTime(timeZone),
+});
+
+// ---- Narzędzie aktualnyCzas: zwykła funkcja (function calling), czas z zegara serwera ----
+
+const WARSAW = "Europe/Warsaw";
+
+// Czysta funkcja (łatwa do przetestowania): data, dzień tygodnia i godzina w Warszawie.
+export function warsawNow(now: Date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: WARSAW,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  const isoDate = `${get("year")}-${get("month")}-${get("day")}`;
+  return {
+    timeZone: WARSAW,
+    date: `${get("day")}.${get("month")}.${get("year")}`,
+    isoDate, // RRRR-MM-DD, ułatwia modelowi liczenie „jutro” i „za ile dni”
+    weekday: now.toLocaleDateString("pl-PL", { timeZone: WARSAW, weekday: "long" }),
+    time: now.toLocaleTimeString("pl-PL", { timeZone: WARSAW, hour12: false }),
+  };
+}
+
+export const aktualnyCzasTool = tool({
+  description:
+    "Zwraca dzisiejszą datę, dzień tygodnia i aktualną godzinę w Polsce (strefa Europe/Warsaw). " +
+    "Użyj, gdy pytanie dotyczy „dziś”, „jutro”, „pojutrze”, „za ile dni”, „ile dni zostało”, " +
+    "dnia tygodnia, aktualnej godziny albo gdy musisz znać dzisiejszą datę, żeby coś policzyć. " +
+    "Nie zgaduj daty z pamięci: zawsze wywołaj to narzędzie. Nie przyjmuje argumentów.",
+  inputSchema: z.object({}),
+  execute: async () => warsawNow(),
 });
