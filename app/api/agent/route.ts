@@ -1,0 +1,45 @@
+import { analysisFail, runAnalysis } from "@/lib/agent-analyze";
+import { runChat } from "@/lib/agent-chat";
+import { agentRequestSchema } from "@/lib/request-guard";
+import { hasValidSession } from "@/lib/session";
+
+function text(body: string, status: number) {
+  return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+}
+
+// Jeden endpoint dla czatu (mode "chat", streaming) i analizy JSON (mode "analyze").
+// Ten plik działa tylko na serwerze: klucz nigdy nie trafia do przeglądarki.
+export async function POST(req: Request) {
+  // Sesja jest sprawdzana PRZED wszystkim innym, w tym przed odczytem treści i wywołaniem modelu.
+  if (!(await hasValidSession())) {
+    return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
+  }
+
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    return text("Nieprawidłowe żądanie: treść nie jest poprawnym JSON-em.", 400);
+  }
+  // Błędy w trybie analizy zwracamy jako JSON (tak je czyta interfejs analizy), pozostałe jako tekst.
+  const wantsJson = typeof raw === "object" && raw !== null && (raw as { mode?: unknown }).mode === "analyze";
+
+  const parsed = agentRequestSchema.safeParse(raw);
+  if (!parsed.success) {
+    const message =
+      "Nieprawidłowe żądanie: wymagane pole mode (chat albo analyze) i tylko pola dozwolone dla danego trybu.";
+    return wantsJson ? analysisFail({ code: "bad_request", status: 400, message }) : text(message, 400);
+  }
+  const request = parsed.data;
+
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  const model = process.env.OPENROUTER_MODEL;
+  if (!apiKey || !model) {
+    const message =
+      "Brak konfiguracji: uzupełnij OPENROUTER_API_KEY i OPENROUTER_MODEL w pliku .env.local, a potem uruchom serwer ponownie.";
+    return request.mode === "analyze" ? analysisFail({ code: "config", status: 500, message }) : text(message, 500);
+  }
+
+  if (request.mode === "analyze") return runAnalysis({ message: request.message, apiKey, model });
+  return runChat({ messages: request.messages, apiKey, model });
+}

@@ -6,11 +6,12 @@ import { inspectImageDataUrl } from "@/lib/image-validation";
 
 export const MAX_MESSAGE_LENGTH = 4000;
 
-// Tryb analizy: dokładnie jedno pole `message`. Każde inne (send_now, role, system,
-// permissions, schema...) jest odrzucane, a nie ignorowane po cichu.
-export const analyzeRequestSchema = z.strictObject({
-  message: z.string(),
-});
+// Jeden endpoint /api/agent z dwoma trybami. Schemat jest ścisły: każde dodatkowe pole
+// (send_now, role, system, permissions...) i nieznany tryb kończą się odmową.
+export const agentRequestSchema = z.discriminatedUnion("mode", [
+  z.strictObject({ mode: z.literal("chat"), messages: z.array(z.unknown()).min(1) }),
+  z.strictObject({ mode: z.literal("analyze"), message: z.string() }),
+]);
 
 // Generowanie obrazu: dokładnie jedno pole `prompt` (opis obrazu, 1-500 znaków po przycięciu spacji).
 export const MAX_IMAGE_PROMPT_LENGTH = 500;

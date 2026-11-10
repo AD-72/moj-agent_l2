@@ -1,19 +1,15 @@
-import { generateImage } from "ai";
-import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import { createModelCapturingFetch } from "@/lib/api-model-capture";
-import { buildImageRequest, IMAGE_MODEL_ID } from "@/lib/image-config";
 import { classifyImageError, type ImageFailure } from "@/lib/image-errors";
-import { isAllowedImageType } from "@/lib/image-validation";
+import { generateIcon } from "@/lib/image-generation";
 import { imageRequestSchema, MAX_IMAGE_PROMPT_LENGTH } from "@/lib/request-guard";
 import { hasValidSession } from "@/lib/session";
-
-const TIMEOUT_MS = 90_000;
 
 function fail(failure: ImageFailure) {
   return Response.json({ ok: false, error: { code: failure.code, message: failure.message } }, { status: failure.status });
 }
 
-// Generowanie obrazu. Ten plik działa tylko na serwerze: klucz nigdy nie trafia do przeglądarki.
+// Przycisk „Wygeneruj obraz”. Ten plik działa tylko na serwerze: klucz nigdy nie trafia do przeglądarki.
+// (Model może też wygenerować obraz sam, przez narzędzie generujObraz w /api/agent. Oba korzystają
+// ze wspólnego lib/image-generation.ts.)
 export async function POST(req: Request) {
   // Sesja jest sprawdzana PRZED jakimkolwiek wywołaniem OpenRouter.
   if (!(await hasValidSession())) {
@@ -54,36 +50,13 @@ export async function POST(req: Request) {
     });
   }
 
-  // Model faktycznie użyty: pole "model" z surowej odpowiedzi API, jeśli je zawiera.
-  // Provider obrazów wpisuje do wyniku SDK tylko przekazany identyfikator, więc czytamy odpowiedź sami.
-  const capture = createModelCapturingFetch();
-
-  const openrouter = createOpenRouter({ apiKey, fetch: capture.fetch });
-
   try {
-    const result = await generateImage({
-      model: openrouter.imageModel(IMAGE_MODEL_ID),
-      // Temat od użytkownika + stałe reguły stylu (kolory strony, jedna linia, nastrój, ikonka 1:1).
-      ...buildImageRequest(prompt),
-      maxRetries: 1,
-      abortSignal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-
-    const image = result.image;
-    if (!isAllowedImageType(image.mediaType)) {
-      console.error("Obraz w nieobsługiwanym formacie:", image.mediaType);
-      return fail({
-        code: "bad_format",
-        status: 502,
-        message: "Model zwrócił obraz w nieobsługiwanym formacie. Spróbuj ponownie.",
-      });
-    }
-
+    const image = await generateIcon(apiKey, prompt);
     return Response.json({
       ok: true,
       image: { mediaType: image.mediaType, base64: image.base64 },
-      modelId: capture.getModel() ?? IMAGE_MODEL_ID,
-      modelSource: capture.getModel() ? "api" : "requested",
+      modelId: image.modelId,
+      modelSource: image.modelSource,
     });
   } catch (error) {
     console.error("Błąd generowania obrazu:", error);

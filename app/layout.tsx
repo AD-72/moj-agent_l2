@@ -20,7 +20,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="pl" className={`${geistSans.variable} ${geistMono.variable}`}>
-      <body>{children}</body>
+      {/* Rozszerzenia przeglądarki (np. Grammarly) dopisują atrybuty do <body> przed hydracją.
+          Ostrzeżenie dotyczy tylko atrybutów samego <body>, nie jego zawartości. */}
+      <body suppressHydrationWarning>{children}</body>
     </html>
   );
 }

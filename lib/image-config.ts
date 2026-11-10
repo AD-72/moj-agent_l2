@@ -1,5 +1,5 @@
-// Model do generowania obrazów (Nano Banana 2) w OpenRouter.
-export const IMAGE_MODEL_ID = "google/gemini-3.1-flash-image-preview";
+// Model do generowania obrazów (Nano Banana 2.1) w OpenRouter.
+export const IMAGE_MODEL_ID = "google/gemini-nano-banana-2.1";
 
 // Barwy odczytane ze strony okno.edu.pl (style strony i logo Pracowni z Oknem na Świat).
 export const BRAND_BLUE = "#305EDC"; // główny niebieski strony

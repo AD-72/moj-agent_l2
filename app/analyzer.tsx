@@ -36,10 +36,11 @@ export default function Analyzer() {
     setError(null);
     setResult(null);
     try {
-      const res = await fetch("/api/analyze", {
+      // Tryb "analyze" w jednym endpoincie /api/agent.
+      const res = await fetch("/api/agent", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text }),
+        body: JSON.stringify({ mode: "analyze", message: text }),
       });
       let data: unknown = null;
       try {

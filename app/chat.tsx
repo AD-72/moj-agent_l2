@@ -4,9 +4,13 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type FileUIPart } from "ai";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
+import { STEP_LIMIT_MESSAGE } from "@/lib/agent-limits";
 import { stripOldFiles } from "@/lib/chat-history";
 import type { ChatMessage } from "@/lib/chat-types";
 import { IMAGE_PROMPT_SUGGESTIONS } from "@/lib/image-suggestions";
+import { IMAGE_TOOL_NAME } from "@/lib/image-tool-name";
+import { modelSourceLabel, type ModelSource } from "@/lib/model-source";
+import { viewImageToolPart } from "@/lib/image-tool-ui";
 import { isAllowedImageType, validateImageFile } from "@/lib/image-validation";
 import { MAX_IMAGE_PROMPT_LENGTH } from "@/lib/request-guard";
 import { collectSources, formatRetrieved } from "@/lib/sources";
@@ -57,8 +61,11 @@ export default function Chat() {
   const transport = useMemo(
     () =>
       new DefaultChatTransport<ChatMessage>({
-        api: "/api/chat",
-        prepareSendMessagesRequest: ({ messages }) => ({ body: { messages: stripOldFiles(messages) } }),
+        api: "/api/agent",
+        // Tryb "chat" w jednym endpoincie /api/agent; serwer przyjmuje tylko pola mode i messages.
+        prepareSendMessagesRequest: ({ messages }) => ({
+          body: { mode: "chat", messages: stripOldFiles(messages) },
+        }),
       }),
     [],
   );
@@ -143,7 +150,7 @@ export default function Chat() {
         ok?: boolean;
         image?: { mediaType?: string; base64?: string };
         modelId?: string;
-        modelSource?: "api" | "requested";
+        modelSource?: ModelSource;
         error?: { message?: string };
       } | null;
 
@@ -214,16 +221,64 @@ export default function Chat() {
               className={message.role === "user" ? styles.user : styles.assistant}
             >
               {tools.length > 0 && (
-                <div className={styles.tools} aria-label="Użyte narzędzia">
-                  {tools.map((label) => (
-                    <span key={label} className={styles.tool}>
-                      {label}
+                <div className={styles.tools} aria-label="Użyte narzędzia, po kolei">
+                  {tools.map((label, n) => (
+                    <span key={label} className={styles.toolStep}>
+                      {n > 0 && (
+                        <span className={styles.toolArrow} aria-hidden>
+                          →
+                        </span>
+                      )}
+                      <span className={styles.tool}>
+                        {tools.length > 1 ? `${n + 1}. ` : ""}
+                        {label}
+                      </span>
                     </span>
                   ))}
                 </div>
               )}
               {message.parts.map((part, i) => {
                 if (part.type === "text") return <span key={i}>{part.text}</span>;
+                // Obraz wygenerowany przez narzędzie generujObraz (model dostaje tylko tekst, obraz idzie do przeglądarki).
+                if (part.type === `tool-${IMAGE_TOOL_NAME}`) {
+                  const view = viewImageToolPart(part as Parameters<typeof viewImageToolPart>[0]);
+                  if (view.kind === "running") {
+                    return (
+                      <span key={i} className={styles.waiting}>
+                        Generuję obraz…
+                      </span>
+                    );
+                  }
+                  if (view.kind === "error") {
+                    return (
+                      <span key={i} className={styles.toolError} role="alert">
+                        {view.message}
+                      </span>
+                    );
+                  }
+                  if (view.kind === "image") {
+                    return (
+                      <span key={i} className={styles.imageBlock}>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- obraz z data URL, bez optymalizacji Next */}
+                        <img className={styles.generatedImage} src={view.url} alt="Wygenerowany obraz" />
+                        <a
+                          className={styles.download}
+                          href={view.url}
+                          download={`obraz-${message.id.slice(0, 8)}.${extensionFor(view.mediaType)}`}
+                        >
+                          Pobierz
+                        </a>
+                        {view.modelId && (
+                          <small className={styles.modelLine}>
+                            model: {view.modelId}
+                            {modelSourceLabel(view.modelSource)}
+                          </small>
+                        )}
+                      </span>
+                    );
+                  }
+                  return null;
+                }
                 if (part.type === "file" && isShowableImage(part)) {
                   return (
                     <span key={i} className={styles.imageBlock}>
@@ -247,13 +302,15 @@ export default function Chat() {
                 }
                 return null;
               })}
+              {message.metadata?.stoppedAtStepLimit && (
+                <span className={styles.stepLimit} role="status">
+                  {STEP_LIMIT_MESSAGE}
+                </span>
+              )}
               {(generated || answersPhoto) && modelId && (
                 <small className={styles.modelLine}>
                   model: {modelId}
-                  {generated && message.metadata?.modelSource === "api" && " (z odpowiedzi API)"}
-                  {generated &&
-                    message.metadata?.modelSource === "requested" &&
-                    " (zażądany; API obrazów nie podaje modelu w odpowiedzi)"}
+                  {generated && modelSourceLabel(message.metadata?.modelSource)}
                 </small>
               )}
               {sources.length > 0 && (

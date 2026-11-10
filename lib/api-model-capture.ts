@@ -1,10 +1,15 @@
-// Przechwytuje identyfikator modelu z SUROWEJ odpowiedzi API (pole "model" w JSON-ie).
+// Przechwytuje z SUROWEJ odpowiedzi API dwie informacje:
+// - pole "model" w JSON-ie (jeśli API je zwraca),
+// - nagłówek "X-Generation-Id" (identyfikator generacji w OpenRouter).
 // Potrzebne dla obrazów: provider OpenRouter wpisuje do wyniku SDK tylko przekazany identyfikator,
 // więc bez tego nie da się odróżnić "model z API" od "model, o który poprosiliśmy".
 export function createModelCapturingFetch(baseFetch: typeof fetch = fetch) {
   let model: string | undefined;
+  let generationId: string | undefined;
   const capturingFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const res = await baseFetch(input, init);
+    const id = res.headers.get("x-generation-id");
+    if (id && /^[A-Za-z0-9_-]{1,100}$/.test(id)) generationId = id;
     try {
       const body: unknown = await res.clone().json();
       const value = (body as { model?: unknown } | null)?.model;
@@ -14,5 +19,5 @@ export function createModelCapturingFetch(baseFetch: typeof fetch = fetch) {
     }
     return res;
   };
-  return { fetch: capturingFetch as typeof fetch, getModel: () => model };
+  return { fetch: capturingFetch as typeof fetch, getModel: () => model, getGenerationId: () => generationId };
 }

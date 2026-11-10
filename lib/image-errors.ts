@@ -3,8 +3,22 @@ import { IMAGE_MODEL_ID } from "@/lib/image-config";
 
 export type ImageFailure = { code: string; message: string; status: number };
 
+// Model zwrócił obraz w formacie spoza listy dozwolonych (jpg, png, webp).
+export class ImageFormatError extends Error {
+  readonly mediaType: string;
+  constructor(mediaType: string) {
+    super(`Nieobsługiwany format obrazu: ${mediaType}`);
+    this.name = "ImageFormatError";
+    this.mediaType = mediaType;
+  }
+}
+
 // Zamienia błąd SDK / dostawcy na zrozumiały komunikat po polsku. Szczegóły idą tylko do logu serwera.
 export function classifyImageError(error: unknown): ImageFailure {
+  if (error instanceof ImageFormatError) {
+    return { code: "bad_format", status: 502, message: "Model zwrócił obraz w nieobsługiwanym formacie. Spróbuj ponownie." };
+  }
+
   if (NoContentGeneratedError.isInstance(error)) {
     return {
       code: "no_image",
