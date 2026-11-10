@@ -69,3 +69,25 @@ export function inspectImageDataUrl(url: unknown, declaredType: unknown): string
   if (detectImageType(head) !== declaredType) return "zawartość pliku nie jest zdjęciem zadeklarowanego typu";
   return null;
 }
+
+function formatMb(bytes: number): string {
+  // Zaokrąglenie w górę: plik nieznacznie ponad limit nie może wyglądać jak „4,0 MB” przy limicie 4 MB.
+  return (Math.ceil((bytes / (1024 * 1024)) * 10) / 10).toFixed(1).replace(".", ",");
+}
+
+// Sprawdzenie wybranego pliku W PRZEGLĄDARCE, zanim cokolwiek pójdzie na serwer.
+// `head` to pierwsze bajty pliku (do rozpoznania formatu po zawartości).
+export function validateImageFile(file: { name: string; type: string; size: number }, head: Uint8Array): string | null {
+  const name = `„${file.name.slice(0, 60)}”`;
+  if (!isAllowedImageType(file.type)) {
+    return `Plik ${name} ma niedozwolony format. Dozwolone formaty: jpg, png, webp.`;
+  }
+  if (file.size === 0) return `Plik ${name} jest pusty.`;
+  if (file.size > MAX_IMAGE_BYTES) {
+    return `Plik ${name} jest za duży (${formatMb(file.size)} MB). Maksymalny rozmiar to 4 MB.`;
+  }
+  if (detectImageType(head) !== file.type) {
+    return `Plik ${name} nie jest poprawnym zdjęciem w formacie ${file.type.replace("image/", "")}.`;
+  }
+  return null;
+}

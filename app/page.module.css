@@ -232,11 +232,16 @@
   object-fit: cover;
 }
 
+/* Wygenerowany obraz ma format ikonki: kwadrat do 256 px na białym tle. */
 .generatedImage {
   display: block;
-  max-width: 100%;
-  max-height: 420px;
-  border-radius: 8px;
+  width: 100%;
+  max-width: 256px;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  background: #fff;
+  border: 1px solid #ccc;
+  border-radius: 12px;
   margin-bottom: 6px;
 }
 
@@ -265,4 +270,52 @@
 
 .form .input {
   min-width: 200px;
+}
+
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.suggestions small {
+  color: #666;
+}
+
+.chip {
+  padding: 4px 12px;
+  font-size: 0.85rem;
+  border: 1px solid #ccc;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.chip:hover:not(:disabled) {
+  background: #eef2ff;
+}
+
+.chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.imageBlock {
+  display: block;
+}
+
+.download {
+  display: inline-block;
+  padding: 4px 12px;
+  font-size: 0.85rem;
+  border: 1px solid #2563eb;
+  border-radius: 8px;
+  color: #2563eb;
+  text-decoration: none;
+}
+
+.download:hover {
+  background: #eef2ff;
 }

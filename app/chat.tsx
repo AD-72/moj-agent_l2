@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { stripOldFiles } from "@/lib/chat-history";
 import type { ChatMessage } from "@/lib/chat-types";
-import { detectImageType, isAllowedImageType, MAX_IMAGE_BYTES } from "@/lib/image-validation";
+import { IMAGE_PROMPT_SUGGESTIONS } from "@/lib/image-suggestions";
+import { isAllowedImageType, validateImageFile } from "@/lib/image-validation";
 import { MAX_IMAGE_PROMPT_LENGTH } from "@/lib/request-guard";
 import { collectSources, formatRetrieved } from "@/lib/sources";
 import { usedToolLabels } from "@/lib/tool-labels";
@@ -23,13 +24,16 @@ function readAsDataUrl(file: File): Promise<string> {
   });
 }
 
-// Sprawdza zdjęcie PRZED wysłaniem (serwer i tak sprawdza je jeszcze raz).
+// Sprawdza zdjęcie od razu w przeglądarce, ZANIM cokolwiek pójdzie na serwer
+// (serwer i tak sprawdza je jeszcze raz). Czyta tylko pierwsze bajty pliku.
 async function checkImageFile(file: File): Promise<string | null> {
-  if (!isAllowedImageType(file.type)) return "Dozwolone formaty zdjęć: jpg, png, webp.";
-  if (file.size > MAX_IMAGE_BYTES) return "Zdjęcie jest za duże (maksymalnie 4 MB).";
   const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-  if (detectImageType(head) !== file.type) return "Zawartość pliku nie jest zdjęciem w wybranym formacie.";
-  return null;
+  return validateImageFile(file, head);
+}
+
+// Rozszerzenie pliku do pobrania na podstawie typu obrazu.
+function extensionFor(mediaType: string): string {
+  return mediaType === "image/jpeg" ? "jpg" : mediaType === "image/webp" ? "webp" : "png";
 }
 
 function isShowableImage(part: { mediaType: string; url: string }): boolean {
@@ -39,6 +43,10 @@ function isShowableImage(part: { mediaType: string; url: string }): boolean {
 export default function Chat() {
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
+  const messageInput = useRef<HTMLInputElement>(null);
+  // Blokada natychmiastowa: stan Reacta odświeża się z opóźnieniem, a podwójne kliknięcie
+  // mogłoby wysłać dwa zlecenia (i zapłacić za dwa obrazy) zanim przyciski się zablokują.
+  const generating = useRef(false);
   const [input, setInput] = useState("");
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [attachError, setAttachError] = useState<string | null>(null);
@@ -80,7 +88,7 @@ export default function Chat() {
     setAttachError(null);
     const problem = await checkImageFile(file);
     if (problem) {
-      setAttachment(null);
+      // Odrzucony plik nie kasuje wcześniej dodanego, poprawnego zdjęcia.
       setAttachError(problem);
       return;
     }
@@ -95,7 +103,7 @@ export default function Chat() {
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const text = input.trim();
-    if ((!text && !attachment) || busy || imageBusy) return;
+    if ((!text && !attachment) || busy || imageBusy || generating.current) return;
     clearError();
     setImageError(null);
     setAttachError(null);
@@ -110,11 +118,12 @@ export default function Chat() {
 
   async function handleGenerate() {
     const prompt = input.trim();
-    if (!prompt || busy || imageBusy) return;
+    if (!prompt || busy || imageBusy || generating.current) return;
     if (prompt.length > MAX_IMAGE_PROMPT_LENGTH) {
       setImageError(`Opis obrazu jest za długi (maksymalnie ${MAX_IMAGE_PROMPT_LENGTH} znaków).`);
       return;
     }
+    generating.current = true;
     clearError();
     setImageError(null);
     setImageBusy(true);
@@ -170,8 +179,17 @@ export default function Chat() {
     } catch {
       setImageError("Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.");
     } finally {
+      generating.current = false;
       setImageBusy(false);
     }
+  }
+
+  // Podpowiedź tylko wpisuje opis w pole; obraz powstaje po kliknięciu „Wygeneruj obraz”.
+  function applySuggestion(prompt: string) {
+    if (busy || imageBusy) return;
+    setInput(prompt);
+    setImageError(null);
+    messageInput.current?.focus();
   }
 
   return (
@@ -208,13 +226,23 @@ export default function Chat() {
                 if (part.type === "text") return <span key={i}>{part.text}</span>;
                 if (part.type === "file" && isShowableImage(part)) {
                   return (
-                    // eslint-disable-next-line @next/next/no-img-element -- obraz z data URL, bez optymalizacji Next
-                    <img
-                      key={i}
-                      className={generated ? styles.generatedImage : styles.thumb}
-                      src={part.url}
-                      alt={generated ? "Wygenerowany obraz" : part.filename ?? "Dodane zdjęcie"}
-                    />
+                    <span key={i} className={styles.imageBlock}>
+                      {/* eslint-disable-next-line @next/next/no-img-element -- obraz z data URL, bez optymalizacji Next */}
+                      <img
+                        className={generated ? styles.generatedImage : styles.thumb}
+                        src={part.url}
+                        alt={generated ? "Wygenerowany obraz" : part.filename ?? "Dodane zdjęcie"}
+                      />
+                      {generated && (
+                        <a
+                          className={styles.download}
+                          href={part.url}
+                          download={`obraz-${message.id.slice(0, 8)}.${extensionFor(part.mediaType)}`}
+                        >
+                          Pobierz
+                        </a>
+                      )}
+                    </span>
                   );
                 }
                 return null;
@@ -287,6 +315,7 @@ export default function Chat() {
           onChange={handlePickFile}
         />
         <input
+          ref={messageInput}
           className={styles.input}
           type="text"
           name="message"
@@ -304,12 +333,28 @@ export default function Chat() {
           Dodaj zdjęcie
         </button>
         <button className={styles.secondary} type="button" onClick={handleGenerate} disabled={!canGenerate}>
-          {imageBusy ? "Generuję…" : "Wygeneruj obraz"}
+          {imageBusy ? "Generuję obraz…" : "Wygeneruj obraz"}
         </button>
         <button className={styles.button} type="submit" disabled={!canSend}>
           {busy ? "Czekaj…" : "Wyślij"}
         </button>
       </form>
+
+      <div className={styles.suggestions} aria-label="Podpowiedzi opisów obrazu">
+        <small>Podpowiedzi opisu obrazu:</small>
+        {IMAGE_PROMPT_SUGGESTIONS.map((s) => (
+          <button
+            key={s.label}
+            className={styles.chip}
+            type="button"
+            title={s.prompt}
+            onClick={() => applySuggestion(s.prompt)}
+            disabled={busy || imageBusy}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
     </>
   );
 }

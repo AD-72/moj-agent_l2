@@ -1,7 +1,7 @@
 import { generateImage } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { createModelCapturingFetch } from "@/lib/api-model-capture";
-import { IMAGE_MODEL_ID } from "@/lib/image-config";
+import { buildImageRequest, IMAGE_MODEL_ID } from "@/lib/image-config";
 import { classifyImageError, type ImageFailure } from "@/lib/image-errors";
 import { isAllowedImageType } from "@/lib/image-validation";
 import { imageRequestSchema, MAX_IMAGE_PROMPT_LENGTH } from "@/lib/request-guard";
@@ -63,8 +63,8 @@ export async function POST(req: Request) {
   try {
     const result = await generateImage({
       model: openrouter.imageModel(IMAGE_MODEL_ID),
-      prompt,
-      n: 1,
+      // Temat od użytkownika + stałe reguły stylu (kolory strony, jedna linia, nastrój, ikonka 1:1).
+      ...buildImageRequest(prompt),
       maxRetries: 1,
       abortSignal: AbortSignal.timeout(TIMEOUT_MS),
     });
