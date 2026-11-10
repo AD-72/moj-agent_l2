@@ -74,7 +74,7 @@ export async function POST(req: Request) {
       output: Output.object({
         schema: analysisSchema,
         name: "message_analysis",
-        description: "Analiza wiadomości klienta Studio Nova: kategoria, priorytet, szkic odpowiedzi i status sprawdzenia.",
+        description: "Analiza wiadomości klienta Pracowni z Oknem na Świat: kategoria, priorytet, szkic odpowiedzi i status sprawdzenia.",
       }),
       // Tylko dostawcy, którzy faktycznie obsługują response_format/json_schema.
       // Bez tego OpenRouter mógłby po cichu pominąć schemat.

@@ -2,7 +2,7 @@ import { convertToModelMessages, isStepCount, streamText, type UIMessage } from 
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { hasValidSession } from "@/lib/session";
 import { findForbiddenChatContent } from "@/lib/request-guard";
-import { STUDIO_NOVA_INSTRUCTIONS } from "@/lib/system-prompt";
+import { CHAT_INSTRUCTIONS } from "@/lib/system-prompt";
 import { getCurrentTimeTool } from "@/lib/time-tool";
 
 // Ten plik działa tylko na serwerze — klucz nigdy nie trafia do przeglądarki.
@@ -51,8 +51,8 @@ export async function POST(req: Request) {
     model: openrouter(model),
     // Cała historia bieżącej rozmowy — model zna poprzednie wiadomości.
     messages: await convertToModelMessages(messages),
-    // Instrukcja Studio Nova trzymana po stronie serwera, poza wiadomościami użytkownika.
-    instructions: STUDIO_NOVA_INSTRUCTIONS,
+    // Instrukcja firmy (Pracownia z Oknem na Świat) trzymana po stronie serwera, poza wiadomościami użytkownika.
+    instructions: CHAT_INSTRUCTIONS,
     tools: { getCurrentTime: getCurrentTimeTool },
     // Po wywołaniu narzędzia model dostaje wynik i formułuje odpowiedź.
     stopWhen: isStepCount(3),
