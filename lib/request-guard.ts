@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { inspectImageDataUrl } from "@/lib/image-validation";
 
 // Kontrola tego, co przeglądarka może wysłać do serwera. Przeglądarka dostarcza WYŁĄCZNIE
 // treść wiadomości. Instrukcja, schemat, narzędzia i uprawnienia są ustawiane na serwerze.
@@ -11,23 +12,42 @@ export const analyzeRequestSchema = z.strictObject({
   message: z.string(),
 });
 
+// Generowanie obrazu: dokładnie jedno pole `prompt` (opis obrazu, 1-500 znaków po przycięciu spacji).
+export const MAX_IMAGE_PROMPT_LENGTH = 500;
+export const imageRequestSchema = z.strictObject({
+  prompt: z.string(),
+});
+
 // Zwykły czat: przeglądarka przysyła historię rozmowy, więc nie może w niej podawać
 // ról ani części, które dawałyby jej władzę nad modelem.
 // - rola "system" (własna instrukcja systemowa) jest zabroniona,
-// - wiadomość użytkownika może zawierać tylko tekst (bez fałszywych wyników narzędzi i plików).
+// - wiadomość użytkownika może zawierać tekst oraz jedno zdjęcie (jpg/png/webp, do 4 MB,
+//   jako data URL, z kontrolą zawartości pliku); inne części (fałszywe wyniki narzędzi, inne pliki) nie,
+// - w całym żądaniu może być najwyżej jedno zdjęcie (przeglądarka usuwa starsze przed wysłaniem),
+// - odpowiedzi asystenta nie mogą zawierać plików.
 // Uwaga: wcześniejsze odpowiedzi asystenta w historii pochodzą z przeglądarki i serwer
 // nie jest w stanie ich uwierzytelnić (brak stanu rozmowy po stronie serwera).
 export function findForbiddenChatContent(messages: unknown): string | null {
   if (!Array.isArray(messages)) return "messages musi być tablicą";
+  let files = 0;
   for (const m of messages) {
     if (typeof m !== "object" || m === null) return "wiadomość nie jest obiektem";
     const { role, parts } = m as { role?: unknown; parts?: unknown };
     if (role !== "user" && role !== "assistant") return `niedozwolona rola: ${String(role).slice(0, 20)}`;
     if (!Array.isArray(parts)) return "wiadomość nie ma listy części";
-    if (role === "user") {
-      for (const p of parts) {
-        const type = (p as { type?: unknown } | null)?.type;
-        if (type !== "text") return `niedozwolona część wiadomości użytkownika: ${String(type).slice(0, 30)}`;
+    for (const p of parts) {
+      const part = (p ?? {}) as { type?: unknown; url?: unknown; mediaType?: unknown; filename?: unknown };
+      if (part.type === "file") {
+        if (role !== "user") return "odpowiedź asystenta nie może zawierać plików";
+        if (part.filename !== undefined && (typeof part.filename !== "string" || part.filename.length > 200)) {
+          return "niepoprawna nazwa pliku";
+        }
+        const problem = inspectImageDataUrl(part.url, part.mediaType);
+        if (problem) return problem;
+        files += 1;
+        if (files > 1) return "w jednym żądaniu można przesłać najwyżej jedno zdjęcie";
+      } else if (role === "user" && part.type !== "text") {
+        return `niedozwolona część wiadomości użytkownika: ${String(part.type).slice(0, 30)}`;
       }
     }
   }

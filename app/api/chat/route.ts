@@ -48,6 +48,10 @@ export async function POST(req: Request) {
   }
 
   const openrouter = createOpenRouter({ apiKey });
+  const hasImage = messages.some((m) => m.parts.some((p) => p.type === "file"));
+
+  // Model, który FAKTYCZNIE odpowiedział, pochodzi z odpowiedzi API (response.model), a nie z konfiguracji.
+  let modelUsed: string | undefined;
 
   const result = streamText({
     model: openrouter(model),
@@ -65,6 +69,9 @@ export async function POST(req: Request) {
     },
     // Kilka kroków: wyszukanie / narzędzie czasu, a potem odpowiedź na podstawie wyników.
     stopWhen: isStepCount(5),
+    onStepEnd: (step) => {
+      if (step.response?.modelId) modelUsed = step.response.modelId;
+    },
   });
 
   return result.toUIMessageStreamResponse<ChatMessage>({
@@ -72,10 +79,19 @@ export async function POST(req: Request) {
     sendSources: true,
     // Czas zakończenia odpowiedzi ustawia serwer; czat pokazuje go jako „pobrano:”.
     messageMetadata: ({ part }) =>
-      part.type === "finish" ? { retrievedAt: new Date().toISOString() } : undefined,
+      part.type === "finish"
+        ? {
+            retrievedAt: new Date().toISOString(),
+            ...(modelUsed ? { modelId: modelUsed, modelSource: "api" as const } : {}),
+          }
+        : undefined,
     onError: (error) => {
       console.error("Błąd czatu:", error);
-      return "Model nie odpowiedział. Sprawdź klucz, nazwę modelu i środki na koncie OpenRouter. Wyszukiwanie (engine: native) działa tylko z modelami, które mają własną wyszukiwarkę, np. Gemini.";
+      const base =
+        "Model nie odpowiedział. Sprawdź klucz, nazwę modelu i środki na koncie OpenRouter. Wyszukiwanie (engine: native) działa tylko z modelami, które mają własną wyszukiwarkę, np. Gemini.";
+      return hasImage
+        ? base + " Do rozmowy ze zdjęciem potrzebny jest model obsługujący obrazy; jeśli ustawiony model ich nie obsługuje, wybierz inny w OPENROUTER_MODEL."
+        : base;
     },
   });
 }
