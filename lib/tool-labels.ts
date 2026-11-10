@@ -4,6 +4,7 @@
 const KNOWN: Record<string, string> = {
   aktualnyCzas: "🕒 aktualnyCzas",
   getCurrentTime: "🕒 getCurrentTime",
+  asystentPogodowy: "🌦 asystentPogodowy",
 };
 
 export function usedToolLabels(parts: ReadonlyArray<{ type: string }>): string[] {

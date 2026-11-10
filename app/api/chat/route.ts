@@ -5,6 +5,7 @@ import { hasValidSession } from "@/lib/session";
 import { findForbiddenChatContent } from "@/lib/request-guard";
 import { CHAT_INSTRUCTIONS } from "@/lib/system-prompt";
 import { aktualnyCzasTool, getCurrentTimeTool } from "@/lib/time-tool";
+import { asystentPogodowyTool } from "@/lib/weather-tool";
 
 // Ten plik działa tylko na serwerze — klucz nigdy nie trafia do przeglądarki.
 export async function POST(req: Request) {
@@ -57,6 +58,7 @@ export async function POST(req: Request) {
     tools: {
       aktualnyCzas: aktualnyCzasTool,
       getCurrentTime: getCurrentTimeTool,
+      asystentPogodowy: asystentPogodowyTool,
       // Wyszukiwanie w internecie wykonuje OpenRouter (narzędzie serwerowe), nie nasz kod.
       // engine "native" = wyszukiwarka dostawcy modelu (np. Google dla modeli Gemini).
       webSearch: openrouter.tools.webSearch({ maxResults: 3, engine: "native" }),
