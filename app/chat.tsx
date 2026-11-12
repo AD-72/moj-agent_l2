@@ -4,7 +4,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type FileUIPart } from "ai";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
-import { STEP_LIMIT_MESSAGE } from "@/lib/agent-limits";
+import { STOP_MESSAGES } from "@/lib/agent-limits";
 import { stripOldFiles } from "@/lib/chat-history";
 import type { ChatMessage } from "@/lib/chat-types";
 import { IMAGE_PROMPT_SUGGESTIONS } from "@/lib/image-suggestions";
@@ -15,6 +15,7 @@ import { isAllowedImageType, validateImageFile } from "@/lib/image-validation";
 import { MAX_IMAGE_PROMPT_LENGTH } from "@/lib/request-guard";
 import { collectSources, formatRetrieved } from "@/lib/sources";
 import { summarizeFindings } from "@/lib/tool-summaries";
+import { formatSeconds } from "@/lib/task-stats";
 import { usedToolSteps } from "@/lib/tool-labels";
 import styles from "./page.module.css";
 
@@ -205,7 +206,9 @@ export default function Chat() {
           // Kroki agenta w kolejności użycia (każde użycie narzędzia to osobny, numerowany krok).
           const tools = message.role === "assistant" ? usedToolSteps(message.parts) : [];
           // Przy zatrzymaniu na limicie: to, co agent zdążył ustalić (bez dodatkowego kroku modelu).
-          const stopped = message.role === "assistant" && message.metadata?.stoppedAtStepLimit === true;
+          const stopReason = message.role === "assistant" ? message.metadata?.stopReason : undefined;
+          const stopped = stopReason !== undefined;
+          const stats = message.role === "assistant" ? message.metadata?.stats : undefined;
           const findings = stopped ? summarizeFindings(message.parts) : [];
           const generated = message.role === "assistant" && message.metadata?.generated === true;
           // Odpowiedź na wiadomość ze zdjęciem: poprzednia wiadomość użytkownika ma część "file".
@@ -304,7 +307,7 @@ export default function Chat() {
               })}
               {stopped && (
                 <div className={styles.stepLimit} role="status">
-                  <strong>{STEP_LIMIT_MESSAGE}</strong>
+                  <strong>{stopReason ? STOP_MESSAGES[stopReason] : ""}</strong>
                   {findings.length > 0 ? (
                     <>
                       <span className={styles.findingsTitle}>Co udało się ustalić:</span>
@@ -320,6 +323,11 @@ export default function Chat() {
                     <span className={styles.findingsTitle}>Nie udało się jeszcze ustalić żadnych danych.</span>
                   )}
                 </div>
+              )}
+              {stats && (
+                <small className={styles.statsLine}>
+                  Kroki: {stats.steps} · wywołania narzędzi: {stats.toolCalls} · czas: {formatSeconds(stats.ms)}
+                </small>
               )}
               {(generated || answersPhoto) && modelId && (
                 <small className={styles.modelLine}>

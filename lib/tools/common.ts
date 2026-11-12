@@ -1,7 +1,8 @@
 // Wspólne elementy narzędzi agenta: pobieranie danych z limitem czasu, godzina pobrania
 // i zamiana każdej awarii na czytelny komunikat po polsku (zamiast błędu aplikacji).
 
-export const TOOL_TIMEOUT_MS = 6000;
+// Pojedyncze narzędzie czeka na odpowiedź źródła najwyżej tyle (10 sekund).
+export const TOOL_TIMEOUT_MS = 10_000;
 const USER_AGENT = "moj-agent/1.0 (chatbot edukacyjny)";
 
 // Godzina pobrania w czasie polskim, np. „12.11.2026, 19:23 (czas polski)”.
@@ -63,16 +64,42 @@ export async function httpGet(url: string, headers?: Record<string, string>): Pr
 export async function runTool<T extends object>(
   serviceName: string,
   fn: () => Promise<T>,
+  timeoutMs: number = TOOL_TIMEOUT_MS,
 ): Promise<T | ToolFailure> {
+  const seconds = Math.round(timeoutMs / 1000);
+  const notResponding = () =>
+    failure(
+      `Źródło nie odpowiada: usługa ${serviceName} nie odpowiedziała w ciągu ${seconds} sekund. Tego nie udało się sprawdzić.`,
+    );
+  // Całe narzędzie (także kilka zapytań po kolei) ma jeden limit czasu.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), timeoutMs);
+  });
   try {
-    return await fn();
+    const outcome = await Promise.race([fn(), timedOut]);
+    if (outcome === "timeout") {
+      console.error(`Błąd narzędzia (${serviceName}): przekroczono limit ${seconds} s.`);
+      return notResponding();
+    }
+    return outcome;
   } catch (error) {
     if (error instanceof ToolUserError) return failure(error.message);
+    if (isTimeoutError(error)) {
+      console.error(`Błąd narzędzia (${serviceName}): przekroczono czas oczekiwania.`);
+      return notResponding();
+    }
     console.error(`Błąd narzędzia (${serviceName}):`, error);
     return failure(
       `Nie udało się pobrać danych: usługa ${serviceName} nie odpowiada lub zwróciła nieoczekiwane dane. Spróbuj ponownie za chwilę.`,
     );
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+function isTimeoutError(error: unknown): boolean {
+  return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
 }
 
 // Zaokrąglenie do podanej liczby miejsc (bez artefaktów typu 0.30000000000000004).

@@ -427,6 +427,13 @@
   font-size: 0.75rem;
 }
 
+.statsLine {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
 .user .modelLine {
   color: rgba(255, 255, 255, 0.85);
 }

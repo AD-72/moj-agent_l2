@@ -1,10 +1,11 @@
 import { convertToModelMessages, isStepCount, streamText } from "ai";
-import { MAX_AGENT_STEPS } from "@/lib/agent-limits";
+import { MAX_AGENT_STEPS, MAX_TASK_MS, MAX_TOOL_CALLS, type StopReason } from "@/lib/agent-limits";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import type { ChatMessage } from "@/lib/chat-types";
 import { createGenerujObrazTool } from "@/lib/image-tool";
 import { findForbiddenChatContent } from "@/lib/request-guard";
-import { CHAT_INSTRUCTIONS } from "@/lib/system-prompt";
+import { CHAT_INSTRUCTIONS, TOOL_FAILURE_INSTRUCTIONS } from "@/lib/system-prompt";
+import { failure } from "@/lib/tools/common";
 import { createDiagnostykaTool } from "@/lib/tools/diagnostyka";
 import { czasTool } from "@/lib/tools/czas";
 import { kalkulatorTool } from "@/lib/tools/kalkulator";
@@ -19,9 +20,60 @@ function text(body: string, status: number) {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }
 
+export type ChatLimits = { maxSteps: number; maxToolCalls: number; maxMs: number };
+
+// Wynik narzędzia z polem ok: false to błąd (usługa nie odpowiada, złe dane, limit).
+function isFailedOutput(output: unknown): boolean {
+  return typeof output === "object" && output !== null && (output as { ok?: unknown }).ok === false;
+}
+
+// Tylko pola kroku, z których korzystamy (pasuje do StepResult z AI SDK).
+type StepLike = {
+  toolCalls: ReadonlyArray<unknown>;
+  toolResults: ReadonlyArray<unknown>;
+  content: ReadonlyArray<{ type: string }>;
+  text: string;
+};
+
+// Krok, w którym jakieś narzędzie zwróciło błąd (wynik ok: false albo wyjątek).
+function stepHadFailure(step: StepLike): boolean {
+  return (
+    step.toolResults.some((r) => isFailedOutput((r as { output?: unknown }).output)) ||
+    step.content.some((part) => part.type === "tool-error")
+  );
+}
+
+// Krok wywołał narzędzia wykonywane przez nas (pętla poszłaby dalej).
+function stepCalledTools(step: StepLike): boolean {
+  return step.toolCalls.some((call) => !(call as { providerExecuted?: boolean }).providerExecuted);
+}
+
+// Po błędzie narzędzia model ma tylko napisać wynik częściowy. Jeśli mimo to wywołał kolejne narzędzia
+// (np. dostawca zignorował wyłączenie narzędzi), kończymy pętlę zamiast powtarzać wywołania.
+function ignoredToolFailure(steps: ReadonlyArray<StepLike>): boolean {
+  return steps.length >= 2 && steps.slice(0, -1).some(stepHadFailure) && stepCalledTools(steps[steps.length - 1]);
+}
+
+// Po błędzie narzędzia ostatni krok nie napisał żadnego tekstu (model chciał wołać narzędzia, które są wyłączone).
+function failedWithoutAnswer(steps: ReadonlyArray<StepLike>): boolean {
+  return steps.length >= 2 && steps.slice(0, -1).some(stepHadFailure) && steps[steps.length - 1].text.trim() === "";
+}
+
 // Tryb "chat": rozmowa ze streamingiem i narzędziami. Wywoływane dopiero po sprawdzeniu sesji.
-export async function runChat(options: { messages: unknown[]; apiKey: string; model: string }): Promise<Response> {
+// `limits` pozwala testom zmniejszyć limity; w aplikacji obowiązują stałe z lib/agent-limits.ts.
+export async function runChat(options: {
+  messages: unknown[];
+  apiKey: string;
+  model: string;
+  limits?: Partial<ChatLimits>;
+}): Promise<Response> {
   const { apiKey, model } = options;
+  const limits: ChatLimits = {
+    maxSteps: options.limits?.maxSteps ?? MAX_AGENT_STEPS,
+    maxToolCalls: options.limits?.maxToolCalls ?? MAX_TOOL_CALLS,
+    maxMs: options.limits?.maxMs ?? MAX_TASK_MS,
+  };
+  const startedAt = Date.now();
 
   // Przeglądarka nie może podać roli "system", fałszywych części ani niedozwolonych plików.
   const forbidden = findForbiddenChatContent(options.messages);
@@ -35,7 +87,9 @@ export async function runChat(options: { messages: unknown[]; apiKey: string; mo
   let modelUsed: string | undefined;
   // Liczba wykonanych kroków i to, czy ostatni z nich „chciał więcej” (do wykrycia zatrzymania przez limit).
   let stepsDone = 0;
+  let toolCallsDone = 0;
   let lastStepWantedMore = false;
+  const finishedSteps: StepLike[] = [];
 
   // Te same narzędzia trafiają do convertToModelMessages i do streamText: dzięki temu toModelOutput
   // (krótki tekst zamiast pliku obrazu) działa też na wynikach z historii rozmowy.
@@ -61,40 +115,92 @@ export async function runChat(options: { messages: unknown[]; apiKey: string; mo
   };
   toolNames.push(...Object.keys(tools));
 
+  // Twardy bezpiecznik: wywołania ponad limit (np. wiele naraz w jednym kroku) nie są wykonywane,
+  // a model dostaje błąd. Narzędzia serwerowe bez execute (wyszukiwanie OpenRouter) zostają bez zmian.
+  let toolCallsStarted = 0;
+  const guardedTools = Object.fromEntries(
+    Object.entries(tools).map(([name, definition]) => {
+      const original = (definition as { execute?: (input: unknown, opts: unknown) => unknown }).execute;
+      if (typeof original !== "function") return [name, definition];
+      const guarded = {
+        ...definition,
+        execute: (input: unknown, opts: unknown) => {
+          toolCallsStarted += 1;
+          if (toolCallsStarted > limits.maxToolCalls) {
+            const blad = `Limit ${limits.maxToolCalls} wywołań narzędzi na jedno zadanie został wyczerpany. Tego nie udało się sprawdzić.`;
+            return { ...failure(blad), error: blad };
+          }
+          return original(input, opts);
+        },
+      };
+      return [name, guarded];
+    }),
+  ) as typeof tools;
+
   const result = streamText({
     model: openrouter(model),
     // Cała historia bieżącej rozmowy — model zna poprzednie wiadomości.
     messages: await convertToModelMessages(messages, { tools }),
     // Instrukcja firmy trzymana po stronie serwera, poza wiadomościami użytkownika.
     instructions: CHAT_INSTRUCTIONS,
-    tools,
-    // Limit kroków: wyszukanie / narzędzia, a potem odpowiedź na podstawie wyników.
-    stopWhen: isStepCount(MAX_AGENT_STEPS),
+    tools: guardedTools,
+    // Limit czasu na całe zadanie: zatrzymuje też krok, który utknął (np. model lub narzędzie nie odpowiada).
+    abortSignal: AbortSignal.timeout(limits.maxMs),
+    // Trzy limity: kroki modelu, wywołania narzędzi (liczone osobno) i czas. Pierwszy, który zadziała, kończy pętlę.
+    stopWhen: [
+      isStepCount(limits.maxSteps),
+      ({ steps }) => steps.reduce((sum, step) => sum + step.toolCalls.length, 0) >= limits.maxToolCalls,
+      () => Date.now() - startedAt >= limits.maxMs,
+      ({ steps }) => ignoredToolFailure(steps),
+    ],
+    // Gdy jakieś narzędzie zwróciło błąd: koniec z narzędziami. Model ma w następnym kroku napisać wprost,
+    // czego nie udało się sprawdzić, i podać wynik częściowy (zamiast powtarzać to samo wywołanie).
+    prepareStep: ({ steps }) => {
+      return steps.some(stepHadFailure)
+        ? { toolChoice: "none" as const, instructions: `${CHAT_INSTRUCTIONS}
+
+${TOOL_FAILURE_INSTRUCTIONS}` }
+        : undefined;
+    },
     onStepEnd: (step) => {
       stepsDone += 1;
+      toolCallsDone += step.toolCalls.length;
       if (step.response?.modelId) modelUsed = step.response.modelId;
       // Krok „chciał więcej”, gdy wywołał narzędzia wykonywane przez nas (pętla poszłaby dalej, gdyby nie limit).
       // Nie polegamy na finishReason: część modeli zwraca „stop” mimo wywołania narzędzi.
-      lastStepWantedMore =
-        step.finishReason === "tool-calls" ||
-        step.toolCalls.some((call) => !(call as { providerExecuted?: boolean }).providerExecuted);
+      lastStepWantedMore = step.finishReason === "tool-calls" || stepCalledTools(step);
+      finishedSteps.push(step);
     },
   });
+
+  // Powód zatrzymania przez limit: pętla chciała iść dalej (ostatni krok wywołał narzędzia), ale limit jej nie pozwolił.
+  function stopReason(): StopReason | undefined {
+    if (failedWithoutAnswer(finishedSteps)) return "failure";
+    if (!lastStepWantedMore) return undefined;
+    if (ignoredToolFailure(finishedSteps)) return "failure";
+    if (stepsDone >= limits.maxSteps) return "steps";
+    if (toolCallsDone >= limits.maxToolCalls) return "tools";
+    if (Date.now() - startedAt >= limits.maxMs) return "time";
+    return undefined;
+  }
 
   return result.toUIMessageStreamResponse<ChatMessage>({
     // Źródła z wyszukiwania trafiają do przeglądarki jako części "source-url".
     sendSources: true,
     // Czas zakończenia odpowiedzi ustawia serwer; czat pokazuje go jako „pobrano:”.
-    messageMetadata: ({ part }) =>
-      part.type === "finish"
-        ? {
-            retrievedAt: new Date().toISOString(),
-            ...(modelUsed ? { modelId: modelUsed, modelSource: "api" as const } : {}),
-            // Limit kroków: wykonano komplet kroków, a ostatni z nich wywołał narzędzia (model chciał
-            // kontynuować). Wtedy czat pokaże komunikat i ustalenia zamiast pustej odpowiedzi.
-            ...(stepsDone >= MAX_AGENT_STEPS && lastStepWantedMore ? { stoppedAtStepLimit: true } : {}),
-          }
-        : undefined,
+    messageMetadata: ({ part }) => {
+      if (part.type !== "finish" && part.type !== "abort") return undefined;
+      // Przerwanie przez limit czasu (abortSignal) kończy strumień częścią "abort": też wtedy podajemy statystyki.
+      const reason = part.type === "abort" ? "time" : stopReason();
+      return {
+        retrievedAt: new Date().toISOString(),
+        ...(modelUsed ? { modelId: modelUsed, modelSource: "api" as const } : {}),
+        // Limit (kroków, wywołań narzędzi albo czasu): czat pokaże komunikat i ustalenia zamiast pustej odpowiedzi.
+        ...(reason ? { stopReason: reason } : {}),
+        // Kroki, wywołania narzędzi i czas całego zadania (pokazywane małym tekstem pod odpowiedzią).
+        stats: { steps: stepsDone, toolCalls: toolCallsDone, ms: Date.now() - startedAt },
+      };
+    },
     onError: (error) => {
       console.error("Błąd czatu:", error);
       const base =

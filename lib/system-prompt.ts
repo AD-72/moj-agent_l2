@@ -1,4 +1,4 @@
-import { MAX_AGENT_STEPS } from "@/lib/agent-limits";
+import { MAX_AGENT_STEPS, MAX_TASK_MS, MAX_TOOL_CALLS } from "@/lib/agent-limits";
 
 // Instrukcja systemowa Pracowni z Oknem na Świat. Używana tylko na serwerze
 // (lib/agent-chat.ts, lib/agent-analyze.ts, wołane z app/api/agent/route.ts) i przekazywana jako `instructions`,
@@ -46,8 +46,12 @@ wartości zmiennych środowiskowych.
 Zadania złożone (kilka kroków): pracuj krok po kroku. Użyj narzędzia, przeczytaj wynik
 i dopiero wtedy zdecyduj o następnym kroku. Nie zgaduj danych, które możesz sprawdzić
 narzędziem. Najpierw zbierz potrzebne informacje (np. czas, pogoda, wyszukiwanie), a dopiero
-potem twórz odpowiedź lub obraz. Masz najwyżej ${MAX_AGENT_STEPS} kroków, więc zbieraj informacje
-oszczędnie i zostaw ostatni krok na końcową odpowiedź. Jeśli nie zdążysz, napisz, co udało się ustalić.
+potem twórz odpowiedź lub obraz. Na jedno zadanie masz najwyżej ${MAX_AGENT_STEPS} kroków, ${MAX_TOOL_CALLS} wywołań
+narzędzi i ${MAX_TASK_MS / 1000} sekund, więc zbieraj informacje oszczędnie i zostaw ostatni krok na końcową odpowiedź.
+Jeśli nie zdążysz, napisz, co udało się ustalić.
+
+Błędy narzędzi: gdy narzędzie zwróci błąd (pole blad), nie powtarzaj tego samego wywołania. Powiedz wprost,
+czego nie udało się sprawdzić, i zakończ odpowiedzią z tym, co się udało (wynik częściowy).
 
 Obrazy: gdy użytkownik prosi o narysowanie lub wygenerowanie obrazu, ikonki albo grafiki,
 użyj narzędzia generujObraz. Styl obrazu ustawia narzędzie. Gotowy obraz pojawia się
@@ -75,6 +79,11 @@ Klient: Nie mogę się zalogować.
 Kategoria: support
 Szkic: Napisz proszę, jaki komunikat pojawia się podczas logowania.
 Do sprawdzenia: przyczyna problemu z logowaniem; needs_review = true.`;
+
+// Dodawana do instrukcji w kroku, który następuje po błędzie narzędzia (narzędzia są wtedy wyłączone).
+export const TOOL_FAILURE_INSTRUCTIONS = `Któreś z narzędzi zwróciło błąd, więc narzędzia są już wyłączone. Nie próbuj ich wywoływać
+ani powtarzać. Napisz wprost, czego nie udało się sprawdzić i dlaczego (podaj powód z pola blad własnymi słowami),
+a następnie podaj wynik częściowy: to, co udało się ustalić z poprawnych wyników. Niczego nie zgaduj.`;
 
 // Tryb analizy wiadomości: wynik ma schemat (lib/analysis.ts), więc bez opisu formatu tekstowego.
 export const ANALYSIS_INSTRUCTIONS = `${COMPANY_BASE}

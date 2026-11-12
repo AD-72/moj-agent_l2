@@ -7,6 +7,9 @@ function text(body: string, status: number) {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }
 
+// Zadanie agenta może trwać do 60 s (lib/agent-limits.ts); platforma nie może uciąć go wcześniej.
+export const maxDuration = 90;
+
 // Jeden endpoint dla czatu (mode "chat", streaming) i analizy JSON (mode "analyze").
 // Ten plik działa tylko na serwerze: klucz nigdy nie trafia do przeglądarki.
 export async function POST(req: Request) {
