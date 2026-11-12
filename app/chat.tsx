@@ -14,7 +14,8 @@ import { viewImageToolPart } from "@/lib/image-tool-ui";
 import { isAllowedImageType, validateImageFile } from "@/lib/image-validation";
 import { MAX_IMAGE_PROMPT_LENGTH } from "@/lib/request-guard";
 import { collectSources, formatRetrieved } from "@/lib/sources";
-import { usedToolLabels } from "@/lib/tool-labels";
+import { summarizeFindings } from "@/lib/tool-summaries";
+import { usedToolSteps } from "@/lib/tool-labels";
 import styles from "./page.module.css";
 
 type Attachment = { part: FileUIPart; name: string };
@@ -201,7 +202,11 @@ export default function Chat() {
         {messages.map((message, index) => {
           const sources = message.role === "assistant" ? collectSources(message.parts) : [];
           const retrieved = formatRetrieved(message.metadata?.retrievedAt);
-          const tools = message.role === "assistant" ? usedToolLabels(message.parts) : [];
+          // Kroki agenta w kolejności użycia (każde użycie narzędzia to osobny, numerowany krok).
+          const tools = message.role === "assistant" ? usedToolSteps(message.parts) : [];
+          // Przy zatrzymaniu na limicie: to, co agent zdążył ustalić (bez dodatkowego kroku modelu).
+          const stopped = message.role === "assistant" && message.metadata?.stoppedAtStepLimit === true;
+          const findings = stopped ? summarizeFindings(message.parts) : [];
           const generated = message.role === "assistant" && message.metadata?.generated === true;
           // Odpowiedź na wiadomość ze zdjęciem: poprzednia wiadomość użytkownika ma część "file".
           const previous = messages[index - 1];
@@ -217,17 +222,16 @@ export default function Chat() {
               className={message.role === "user" ? styles.user : styles.assistant}
             >
               {tools.length > 0 && (
-                <div className={styles.tools} aria-label="Użyte narzędzia, po kolei">
+                <div className={styles.tools} aria-label="Kroki agenta, po kolei">
                   {tools.map((label, n) => (
-                    <span key={label} className={styles.toolStep}>
+                    <span key={n} className={styles.toolStep}>
                       {n > 0 && (
                         <span className={styles.toolArrow} aria-hidden>
                           →
                         </span>
                       )}
                       <span className={styles.tool}>
-                        {tools.length > 1 ? `${n + 1}. ` : ""}
-                        {label}
+                        {n + 1}. {label}
                       </span>
                     </span>
                   ))}
@@ -298,10 +302,24 @@ export default function Chat() {
                 }
                 return null;
               })}
-              {message.metadata?.stoppedAtStepLimit && (
-                <span className={styles.stepLimit} role="status">
-                  {STEP_LIMIT_MESSAGE}
-                </span>
+              {stopped && (
+                <div className={styles.stepLimit} role="status">
+                  <strong>{STEP_LIMIT_MESSAGE}</strong>
+                  {findings.length > 0 ? (
+                    <>
+                      <span className={styles.findingsTitle}>Co udało się ustalić:</span>
+                      <ul className={styles.findings}>
+                        {findings.map((f, i) => (
+                          <li key={i}>
+                            <b>{f.narzedzie}:</b> {f.tekst}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : (
+                    <span className={styles.findingsTitle}>Nie udało się jeszcze ustalić żadnych danych.</span>
+                  )}
+                </div>
               )}
               {(generated || answersPhoto) && modelId && (
                 <small className={styles.modelLine}>

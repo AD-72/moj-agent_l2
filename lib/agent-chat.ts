@@ -33,8 +33,9 @@ export async function runChat(options: { messages: unknown[]; apiKey: string; mo
 
   // Model, który FAKTYCZNIE odpowiedział, pochodzi z odpowiedzi API (response.model), a nie z konfiguracji.
   let modelUsed: string | undefined;
-  // Liczba wykonanych kroków (do wykrycia zatrzymania przez limit).
+  // Liczba wykonanych kroków i to, czy ostatni z nich „chciał więcej” (do wykrycia zatrzymania przez limit).
   let stepsDone = 0;
+  let lastStepWantedMore = false;
 
   // Te same narzędzia trafiają do convertToModelMessages i do streamText: dzięki temu toModelOutput
   // (krótki tekst zamiast pliku obrazu) działa też na wynikach z historii rozmowy.
@@ -72,6 +73,11 @@ export async function runChat(options: { messages: unknown[]; apiKey: string; mo
     onStepEnd: (step) => {
       stepsDone += 1;
       if (step.response?.modelId) modelUsed = step.response.modelId;
+      // Krok „chciał więcej”, gdy wywołał narzędzia wykonywane przez nas (pętla poszłaby dalej, gdyby nie limit).
+      // Nie polegamy na finishReason: część modeli zwraca „stop” mimo wywołania narzędzi.
+      lastStepWantedMore =
+        step.finishReason === "tool-calls" ||
+        step.toolCalls.some((call) => !(call as { providerExecuted?: boolean }).providerExecuted);
     },
   });
 
@@ -84,11 +90,9 @@ export async function runChat(options: { messages: unknown[]; apiKey: string; mo
         ? {
             retrievedAt: new Date().toISOString(),
             ...(modelUsed ? { modelId: modelUsed, modelSource: "api" as const } : {}),
-            // Limit kroków: ostatni krok skończył się powodem "tool-calls" (model chciał użyć kolejnych
-            // narzędzi), a wykonano już komplet kroków. Wtedy czat pokaże komunikat zamiast pustej odpowiedzi.
-            ...(part.finishReason === "tool-calls" && stepsDone >= MAX_AGENT_STEPS
-              ? { stoppedAtStepLimit: true }
-              : {}),
+            // Limit kroków: wykonano komplet kroków, a ostatni z nich wywołał narzędzia (model chciał
+            // kontynuować). Wtedy czat pokaże komunikat i ustalenia zamiast pustej odpowiedzi.
+            ...(stepsDone >= MAX_AGENT_STEPS && lastStepWantedMore ? { stoppedAtStepLimit: true } : {}),
           }
         : undefined,
     onError: (error) => {
