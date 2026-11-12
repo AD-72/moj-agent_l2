@@ -44,5 +44,5 @@ export async function POST(req: Request) {
   }
 
   if (request.mode === "analyze") return runAnalysis({ message: request.message, apiKey, model });
-  return runChat({ messages: request.messages, apiKey, model });
+  return runChat({ messages: request.messages, apiKey, model, signal: req.signal });
 }

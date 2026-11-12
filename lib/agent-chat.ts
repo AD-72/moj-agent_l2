@@ -66,6 +66,8 @@ export async function runChat(options: {
   apiKey: string;
   model: string;
   limits?: Partial<ChatLimits>;
+  // Sygnał żądania HTTP: gdy przeglądarka przerwie połączenie (przycisk „Stop”), przerywamy też model.
+  signal?: AbortSignal;
 }): Promise<Response> {
   const { apiKey, model } = options;
   const limits: ChatLimits = {
@@ -140,12 +142,14 @@ export async function runChat(options: {
   const result = streamText({
     model: openrouter(model),
     // Cała historia bieżącej rozmowy — model zna poprzednie wiadomości.
-    messages: await convertToModelMessages(messages, { tools }),
+    messages: await convertToModelMessages(messages, { tools, ignoreIncompleteToolCalls: true }),
     // Instrukcja firmy trzymana po stronie serwera, poza wiadomościami użytkownika.
     instructions: CHAT_INSTRUCTIONS,
     tools: guardedTools,
     // Limit czasu na całe zadanie: zatrzymuje też krok, który utknął (np. model lub narzędzie nie odpowiada).
-    abortSignal: AbortSignal.timeout(limits.maxMs),
+    abortSignal: options.signal
+      ? AbortSignal.any([options.signal, AbortSignal.timeout(limits.maxMs)])
+      : AbortSignal.timeout(limits.maxMs),
     // Trzy limity: kroki modelu, wywołania narzędzi (liczone osobno) i czas. Pierwszy, który zadziała, kończy pętlę.
     stopWhen: [
       isStepCount(limits.maxSteps),
@@ -191,7 +195,9 @@ ${TOOL_FAILURE_INSTRUCTIONS}` }
     messageMetadata: ({ part }) => {
       if (part.type !== "finish" && part.type !== "abort") return undefined;
       // Przerwanie przez limit czasu (abortSignal) kończy strumień częścią "abort": też wtedy podajemy statystyki.
-      const reason = part.type === "abort" ? "time" : stopReason();
+      // (Przerwanie przez użytkownika też kończy się "abort", ale wtedy czas limitu jeszcze nie minął.)
+      const timedOut = Date.now() - startedAt >= limits.maxMs - 50;
+      const reason = part.type === "abort" ? (timedOut ? ("time" as const) : undefined) : stopReason();
       return {
         retrievedAt: new Date().toISOString(),
         ...(modelUsed ? { modelId: modelUsed, modelSource: "api" as const } : {}),

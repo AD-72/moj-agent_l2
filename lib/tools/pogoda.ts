@@ -20,6 +20,8 @@ const geocodingResponse = z.object({
         latitude: z.number().min(-90).max(90),
         longitude: z.number().min(-180).max(180),
         country: z.string().optional(),
+        country_code: z.string().optional(),
+        timezone: z.string().optional(),
       }),
     )
     .optional(),
@@ -135,23 +137,45 @@ const num = (values: Array<number | null>, i: number): number | undefined => {
   return typeof v === "number" ? v : undefined;
 };
 
-export async function getForecast(city: string, day?: string) {
-  const query = city.trim();
-  return runTool("Open-Meteo", async () => {
-    if (query.length === 0 || query.length > 80) {
-      throw new ToolUserError("Podaj nazwę miasta (do 80 znaków), dla którego mam sprawdzić pogodę.");
-    }
+// Miejscowość znaleziona przez geokodowanie Open-Meteo (nazwa po polsku, kraj, kod kraju ISO, strefa IANA).
+export type Place = {
+  name: string;
+  latitude: number;
+  longitude: number;
+  country?: string;
+  countryCode?: string;
+  timezone?: string;
+};
 
-    const geoRes = await httpGet(
-      `${GEOCODING_API}?name=${encodeURIComponent(query)}&count=1&language=pl&format=json`,
+// Szuka miejscowości po nazwie. Rzuca ToolUserError (komunikat po polsku) albo zwykły błąd przy awarii usługi;
+// wołać wewnątrz runTool.
+export async function geocodeCity(city: string): Promise<Place> {
+  const query = city.trim();
+  if (query.length === 0 || query.length > 80) {
+    throw new ToolUserError("Podaj nazwę miasta (do 80 znaków), dla którego mam sprawdzić pogodę.");
+  }
+  const geoRes = await httpGet(`${GEOCODING_API}?name=${encodeURIComponent(query)}&count=1&language=pl&format=json`);
+  if (!geoRes.ok) throw new Error(`geokodowanie: HTTP ${geoRes.status}`);
+  const found = geocodingResponse.parse(geoRes.json).results?.[0];
+  if (!found) {
+    throw new ToolUserError(
+      `Nie znalazłem miejscowości „${query.slice(0, 50)}”. Sprawdź pisownię albo podaj większe miasto w pobliżu.`,
     );
-    if (!geoRes.ok) throw new Error(`geokodowanie: HTTP ${geoRes.status}`);
-    const found = geocodingResponse.parse(geoRes.json).results?.[0];
-    if (!found) {
-      throw new ToolUserError(
-        `Nie znalazłem miejscowości „${query.slice(0, 50)}”. Sprawdź pisownię albo podaj większe miasto w pobliżu.`,
-      );
-    }
+  }
+  return {
+    name: found.name,
+    latitude: found.latitude,
+    longitude: found.longitude,
+    country: found.country,
+    countryCode: found.country_code?.toUpperCase(),
+    timezone: found.timezone,
+  };
+}
+
+// `place`: miejscowość już znaleziona (np. przez panel podróży), żeby nie geokodować drugi raz.
+export async function getForecast(city: string, day?: string, place?: Place) {
+  return runTool("Open-Meteo", async () => {
+    const found = place ?? (await geocodeCity(city));
 
     const forecastRes = await httpGet(
       `${FORECAST_API}?latitude=${found.latitude}&longitude=${found.longitude}` +

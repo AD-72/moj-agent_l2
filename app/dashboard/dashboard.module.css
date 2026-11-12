@@ -1,0 +1,149 @@
+/* Panel podróży: formularz, pięć kart i podsumowanie. Kolory tylko z tokenów motywu (jasny i ciemny). */
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.field {
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 24px;
+}
+
+.resultsHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.resultsTitle {
+  margin: 0;
+  font-family: var(--font-cinzel), serif;
+  font-size: 1.15rem;
+  color: var(--text);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--brass);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.card[data-status="error"] {
+  border-top-color: var(--danger-text);
+}
+
+.cardTitle {
+  margin: 0;
+  font-family: var(--font-cinzel), serif;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+  color: var(--accent-strong);
+}
+
+.value {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.valueText {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.details {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.cardLink {
+  align-self: flex-start;
+  font-size: 0.9rem;
+  color: var(--accent-strong);
+}
+
+.cardError {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-size: 0.9rem;
+}
+
+.cardInfo {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 0.9rem;
+}
+
+.cardFoot {
+  margin: auto 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.summary {
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--brass);
+  border-radius: var(--radius);
+}
+
+.summaryTitle {
+  margin: 0 0 6px;
+  font-family: var(--font-cinzel), serif;
+  font-size: 0.95rem;
+  color: var(--accent-strong);
+}
+
+.summaryText {
+  margin: 0;
+  line-height: 1.5;
+  color: var(--text);
+}

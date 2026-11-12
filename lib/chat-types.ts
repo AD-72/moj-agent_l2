@@ -15,6 +15,8 @@ export type ChatMessage = UIMessage<{
   generated?: boolean;
   // Powód, dla którego agent został zatrzymany przez limit (kroków, wywołań narzędzi albo czasu).
   stopReason?: StopReason;
+  // true, gdy użytkownik przerwał zadanie przyciskiem „Stop” (ustawiane w przeglądarce).
+  stoppedByUser?: boolean;
   // Statystyki zadania liczone przez serwer: kroki modelu, wywołania narzędzi, czas w ms.
   stats?: { steps: number; toolCalls: number; ms: number };
 }>;

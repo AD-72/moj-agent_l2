@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Analyzer from "./analyzer";
@@ -36,6 +37,9 @@ export default function Workspace() {
           </div>
         </div>
         <div className={styles.headerActions}>
+          <Link href="/dashboard" className={styles.headerLink}>
+            Asystent podróży
+          </Link>
           <ThemeToggle />
           <button className={styles.secondary} type="button" onClick={handleLogout} disabled={leaving}>
             Wyjdź

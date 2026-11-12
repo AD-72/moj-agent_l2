@@ -3,7 +3,7 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type FileUIPart } from "ai";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { STOP_MESSAGES } from "@/lib/agent-limits";
 import { stripOldFiles } from "@/lib/chat-history";
 import type { ChatMessage } from "@/lib/chat-types";
@@ -72,8 +72,24 @@ export default function Chat() {
     [],
   );
 
-  const { messages, setMessages, sendMessage, status, error, clearError } = useChat<ChatMessage>({
+  // Id wiadomości użytkownika, po której przerwano zadanie, zanim agent zdążył cokolwiek odpowiedzieć.
+  const [abortedAfter, setAbortedAfter] = useState<string | null>(null);
+
+  const { messages, setMessages, sendMessage, status, error, clearError, stop } = useChat<ChatMessage>({
     transport,
+    // Przerwanie przyciskiem „Stop”: zostaje to, co agent zdążył zrobić, z dopiskiem „Przerwane przez użytkownika”.
+    onFinish: ({ message, messages: current, isAbort }) => {
+      if (!isAbort) return;
+      const partial = current.find((m) => m.id === message.id && m.role === "assistant");
+      if (partial) {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === partial.id ? { ...m, metadata: { ...m.metadata, stoppedByUser: true } } : m)),
+        );
+      } else {
+        const last = current[current.length - 1];
+        if (last?.role === "user") setAbortedAfter(last.id);
+      }
+    },
     onError: (e) => {
       // Sesja wygasła: odśwież stronę, serwer pokaże ekran hasła.
       if ((e as { statusCode?: number }).statusCode === 401) router.refresh();
@@ -219,11 +235,12 @@ export default function Chat() {
             previous?.role === "user" &&
             previous.parts.some((p) => p.type === "file");
           const modelId = message.metadata?.modelId;
+          // Przerwano zadanie, zanim agent zdążył odpowiedzieć: dopisek pod wiadomością użytkownika.
+          const abortedBeforeReply =
+            message.role === "user" && message.id === abortedAfter && messages[index + 1]?.role !== "assistant";
           return (
-            <div
-              key={message.id}
-              className={message.role === "user" ? styles.user : styles.assistant}
-            >
+            <Fragment key={message.id}>
+            <div className={message.role === "user" ? styles.user : styles.assistant}>
               {tools.length > 0 && (
                 <div className={styles.tools} aria-label="Kroki agenta, po kolei">
                   {tools.map((label, n) => (
@@ -305,6 +322,11 @@ export default function Chat() {
                 }
                 return null;
               })}
+              {message.role === "assistant" && message.metadata?.stoppedByUser === true && (
+                <div className={styles.userStopped} role="status">
+                  Przerwane przez użytkownika
+                </div>
+              )}
               {stopped && (
                 <div className={styles.stepLimit} role="status">
                   <strong>{stopReason ? STOP_MESSAGES[stopReason] : ""}</strong>
@@ -351,6 +373,12 @@ export default function Chat() {
                 </div>
               )}
             </div>
+            {abortedBeforeReply && (
+              <div className={styles.userStopped} role="status">
+                Przerwane przez użytkownika
+              </div>
+            )}
+            </Fragment>
           );
         })}
 
@@ -362,6 +390,9 @@ export default function Chat() {
               <i />
             </span>
             Agent pisze…
+            <button className={styles.stopButton} type="button" onClick={() => void stop()}>
+              Stop
+            </button>
           </div>
         )}
         {imageBusy && (
