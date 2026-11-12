@@ -1,32 +1,124 @@
+/* Motyw „steampunk: mosiądz i miedź”. Jasny wariant to ciepły pergamin, ciemny to wnętrze kuźni.
+   Kolor przewodni: miedź (przyciski, moje dymki). Mosiądz (--brass) to ozdoba: linie, ramki, znak graficzny.
+   Domyślnie motyw zgodny z systemem (prefers-color-scheme). Atrybut data-theme="light" lub "dark" na <html>
+   (wybór z przełącznika, zapamiętany w przeglądarce) ma pierwszeństwo.
+   Uwaga: blok ciemny występuje dwa razy (media query i data-theme="dark"); muszą być identyczne. */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+
+  --bg: #f3ebdd;
+  --bg-clear: rgba(243, 235, 221, 0);
+  --surface: #fbf6ec;
+  --text: #2b1d14;
+  --muted: #675241;
+  --placeholder: #6f5b49;
+  --border: #d9c9ad;
+  --field-border: #85705a; /* granica pól tekstowych (min. 3:1) */
+
+  --accent: #9a4a1f; /* wypełnienie: przyciski, moje dymki (biały tekst) */
+  --accent-hover: #7c3a16;
+  --accent-strong: #7c3a16; /* tekst i linki akcentowe */
+  --accent-soft: #f1dfc6; /* tło plakietek */
+  --accent-line: #ddbf96;
+
+  --brass: #b8872b; /* ozdoby: linie, ramki, znak graficzny (nie tekst) */
+
+  --danger-bg: #f8e1da;
+  --danger-text: #8e2a14;
+  --warn-bg: #f6e8be;
+  --warn-text: #6b4600;
+
+  --focus: #9a4a1f;
+  --focus-ring: rgba(154, 74, 31, 0.22);
+
+  --radius: 16px;
+  --shadow: 0 1px 2px rgba(43, 29, 20, 0.08), 0 6px 20px rgba(43, 29, 20, 0.08);
+  --shadow-sm: 0 1px 2px rgba(43, 29, 20, 0.07);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --bg: #17110c;
+    --bg-clear: rgba(23, 17, 12, 0);
+    --surface: #221913;
+    --text: #f1e6d2;
+    --muted: #bba98f;
+    --placeholder: #a08c72;
+    --border: #3a2d21;
+    --field-border: #85705a;
+
+    --accent: #a3501c;
+    --accent-hover: #7c3a16;
+    --accent-strong: #e3b162;
+    --accent-soft: #35261a;
+    --accent-line: #5a4228;
+
+    --brass: #d9a441;
+
+    --danger-bg: #3f1e17;
+    --danger-text: #ffb8a3;
+    --warn-bg: #3a2e12;
+    --warn-text: #f2ce7a;
+
+    --focus: #e3b162;
+    --focus-ring: rgba(227, 177, 98, 0.28);
+
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 20px rgba(0, 0, 0, 0.4);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #17110c;
+  --bg-clear: rgba(23, 17, 12, 0);
+  --surface: #221913;
+  --text: #f1e6d2;
+  --muted: #bba98f;
+  --placeholder: #a08c72;
+  --border: #3a2d21;
+  --field-border: #85705a;
+
+  --accent: #a3501c;
+  --accent-hover: #7c3a16;
+  --accent-strong: #e3b162;
+  --accent-soft: #35261a;
+  --accent-line: #5a4228;
+
+  --brass: #d9a441;
+
+  --danger-bg: #3f1e17;
+  --danger-text: #ffb8a3;
+  --warn-bg: #3a2e12;
+  --warn-text: #f2ce7a;
+
+  --focus: #e3b162;
+  --focus-ring: rgba(227, 177, 98, 0.28);
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 20px rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
 html {
   height: 100%;
-}
-
-html,
-body {
-  max-width: 100vw;
+  /* Tylko na html: overflow na body wyłączyłby przyklejanie pola wiadomości do dołu (position: sticky). */
   overflow-x: hidden;
 }
 
 body {
   min-height: 100%;
+  max-width: 100vw;
   display: flex;
   flex-direction: column;
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  /* Tekst: Lora (czytelna antykwa). Nagłówki: Cinzel (var(--font-cinzel)), ustawiane w page.module.css. */
+  font-family: var(--font-lora), Georgia, "Times New Roman", serif;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -38,12 +130,23 @@ body {
 }
 
 a {
-  color: inherit;
+  color: var(--accent-strong);
   text-decoration: none;
 }
 
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
-  }
+a:hover {
+  text-decoration: underline;
+}
+
+/* Wyraźny, spójny wskaźnik fokusu dla klawiatury (w obu motywach). */
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
 }

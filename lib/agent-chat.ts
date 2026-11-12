@@ -5,8 +5,14 @@ import type { ChatMessage } from "@/lib/chat-types";
 import { createGenerujObrazTool } from "@/lib/image-tool";
 import { findForbiddenChatContent } from "@/lib/request-guard";
 import { CHAT_INSTRUCTIONS } from "@/lib/system-prompt";
-import { aktualnyCzasTool, getCurrentTimeTool } from "@/lib/time-tool";
-import { asystentPogodowyTool } from "@/lib/weather-tool";
+import { createDiagnostykaTool } from "@/lib/tools/diagnostyka";
+import { czasTool } from "@/lib/tools/czas";
+import { kalkulatorTool } from "@/lib/tools/kalkulator";
+import { notatkiTool } from "@/lib/tools/notatki";
+import { pogodaTool } from "@/lib/tools/pogoda";
+import { swietaTool } from "@/lib/tools/swieta";
+import { walutyTool } from "@/lib/tools/waluty";
+import { wikipediaTool } from "@/lib/tools/wikipedia";
 
 function text(body: string, status: number) {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -31,16 +37,26 @@ export async function runChat(options: { messages: unknown[]; apiKey: string; mo
 
   // Te same narzędzia trafiają do convertToModelMessages i do streamText: dzięki temu toModelOutput
   // (krótki tekst zamiast pliku obrazu) działa też na wynikach z historii rozmowy.
+  // Nazwy narzędzi dla „diagnostyki” (uzupełniane poniżej, bo narzędzie jest częścią tej samej listy).
+  const toolNames: string[] = [];
   const tools = {
-    aktualnyCzas: aktualnyCzasTool,
-    getCurrentTime: getCurrentTimeTool,
-    asystentPogodowy: asystentPogodowyTool,
+    // Zestaw ośmiu narzędzi (dane z publicznych API bez klucza albo lokalne):
+    pogoda: pogodaTool, // Open-Meteo: prognoza dla miasta i dnia
+    waluty: walutyTool, // NBP: kurs i przeliczenie
+    swieta: swietaTool, // Nager.Date: dni wolne od pracy
+    wikipedia: wikipediaTool, // polska Wikipedia: streszczenie i link
+    kalkulator: kalkulatorTool, // działania na liczbach (bez wykonywania kodu)
+    czas: czasTool, // data i godzina w podanej strefie
+    notatki: notatkiTool, // notatki w pamięci serwera
+    diagnostyka: createDiagnostykaTool({ model, toolNames: () => toolNames }),
+    // Dotychczasowe narzędzia, działają bez zmian:
     // Wyszukiwanie w internecie wykonuje OpenRouter (narzędzie serwerowe), nie nasz kod.
     // engine "native" = wyszukiwarka dostawcy modelu (np. Google dla modeli Gemini).
     webSearch: openrouter.tools.webSearch({ maxResults: 3, engine: "native" }),
     // Obraz trafia do przeglądarki, a do modelu wraca tylko tekst "obraz wygenerowany".
     generujObraz: createGenerujObrazTool(apiKey),
   };
+  toolNames.push(...Object.keys(tools));
 
   const result = streamText({
     model: openrouter(model),

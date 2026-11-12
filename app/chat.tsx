@@ -78,13 +78,9 @@ export default function Chat() {
     },
   });
 
+  // „Agent pisze…” widać przez cały czas odpowiedzi (od wysłania do końca strumienia),
+  // także gdy agent korzysta z narzędzi i nie ma jeszcze tekstu.
   const busy = status === "submitted" || status === "streaming";
-  // Podczas wywołania narzędzia (np. czasu) asystent nie ma jeszcze tekstu.
-  const last = messages[messages.length - 1];
-  const noTextYet =
-    last?.role === "assistant" &&
-    !last.parts.some((part) => part.type === "text" && part.text.length > 0);
-  const thinking = status === "submitted" || (status === "streaming" && noTextYet);
   const canSend = (input.trim().length > 0 || attachment !== null) && !busy && !imageBusy;
   const canGenerate = input.trim().length > 0 && !busy && !imageBusy;
 
@@ -332,8 +328,26 @@ export default function Chat() {
           );
         })}
 
-        {thinking && <p className={styles.waiting}>Chatbot myśli…</p>}
-        {imageBusy && <p className={styles.waiting}>Generuję obraz…</p>}
+        {busy && (
+          <div className={styles.typing} role="status">
+            <span className={styles.dots} aria-hidden>
+              <i />
+              <i />
+              <i />
+            </span>
+            Agent pisze…
+          </div>
+        )}
+        {imageBusy && (
+          <div className={styles.typing} role="status">
+            <span className={styles.dots} aria-hidden>
+              <i />
+              <i />
+              <i />
+            </span>
+            Generuję obraz…
+          </div>
+        )}
 
         {error && (
           <p className={styles.error} role="alert">
@@ -347,6 +361,8 @@ export default function Chat() {
         )}
       </section>
 
+      {/* Dolna część (zdjęcie do wysłania, błędy, pole wiadomości, podpowiedzi) przykleja się do dołu ekranu. */}
+      <div className={styles.composer}>
       {attachment && (
         <div className={styles.attachment}>
           {/* eslint-disable-next-line @next/next/no-img-element -- podgląd z data URL */}
@@ -411,6 +427,7 @@ export default function Chat() {
             {s.label}
           </button>
         ))}
+      </div>
       </div>
     </>
   );

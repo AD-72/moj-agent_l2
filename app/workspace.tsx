@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Analyzer from "./analyzer";
 import Chat from "./chat";
+import ThemeToggle from "./theme-toggle";
 import styles from "./page.module.css";
 
 type Mode = "chat" | "analysis";
@@ -25,10 +26,21 @@ export default function Workspace() {
   return (
     <>
       <header className={styles.header}>
-        <h1 className={styles.title}>Mój chatbot</h1>
-        <button className={styles.secondary} type="button" onClick={handleLogout} disabled={leaving}>
-          Wyjdź
-        </button>
+        <div className={styles.brand}>
+          <span className={styles.logo} aria-hidden />
+          <div>
+            <h1 className={styles.title}>Mój chatbot</h1>
+            <p className={styles.subtitle}>
+              Asystent Pracowni z Oknem na Świat: szkice odpowiedzi, pogoda, wyszukiwanie i obrazy.
+            </p>
+          </div>
+        </div>
+        <div className={styles.headerActions}>
+          <ThemeToggle />
+          <button className={styles.secondary} type="button" onClick={handleLogout} disabled={leaving}>
+            Wyjdź
+          </button>
+        </div>
       </header>
 
       <div className={styles.tabs} role="tablist" aria-label="Tryb">

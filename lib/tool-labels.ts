@@ -1,10 +1,16 @@
 // Etykiety użytych narzędzi pokazywane nad odpowiedzią asystenta.
 // Gdy żadne narzędzie nie zostało użyte, lista jest pusta (nic się nie wyświetla).
 
+// Każde narzędzie agenta ma etykietę z nazwą (jak w poleceniu: pogoda, waluty, swieta, ...).
 const KNOWN: Record<string, string> = {
-  aktualnyCzas: "🕒 aktualnyCzas",
-  getCurrentTime: "🕒 getCurrentTime",
-  asystentPogodowy: "🌦 asystentPogodowy",
+  pogoda: "🌦 pogoda",
+  waluty: "💱 waluty",
+  swieta: "🎉 swieta",
+  wikipedia: "📖 wikipedia",
+  kalkulator: "🧮 kalkulator",
+  czas: "🕒 czas",
+  notatki: "📝 notatki",
+  diagnostyka: "🩺 diagnostyka",
   generujObraz: "🖼 generujObraz",
 };
 

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import styles from "./page.module.css";
+import ThemeToggle from "./theme-toggle";
 
 export default function LoginForm({ configured }: { configured: boolean }) {
   const router = useRouter();
@@ -35,8 +36,16 @@ export default function LoginForm({ configured }: { configured: boolean }) {
   }
 
   return (
-    <>
+    <div className={styles.loginWrap}>
+      <div className={styles.loginTheme}>
+        <ThemeToggle />
+      </div>
+      <div className={styles.loginCard}>
+      <span className={styles.logo} aria-hidden />
       <h1 className={styles.title}>Wpisz hasło</h1>
+      <p className={styles.subtitle}>
+        Zaloguj się hasłem warsztatowym, aby rozmawiać z asystentem Pracowni z Oknem na Świat.
+      </p>
 
       {!configured && (
         <p className={styles.error} role="alert">
@@ -70,6 +79,7 @@ export default function LoginForm({ configured }: { configured: boolean }) {
           {error}
         </p>
       )}
-    </>
+      </div>
+    </div>
   );
 }

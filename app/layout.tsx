@@ -1,15 +1,17 @@
 ﻿import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Cinzel, Lora } from "next/font/google";
+import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+// Nagłówki: Cinzel (klasyczne kapitaliki). Tekst: Lora (czytelna antykwa). Oba mają polskie znaki (latin-ext).
+const cinzel = Cinzel({
+  variable: "--font-cinzel",
+  subsets: ["latin", "latin-ext"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+const lora = Lora({
+  variable: "--font-lora",
+  subsets: ["latin", "latin-ext"],
 });
 
 export const metadata: Metadata = {
@@ -19,7 +21,13 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="pl" className={`${geistSans.variable} ${geistMono.variable}`}>
+    // suppressHydrationWarning na <html>: skrypt w <head> ustawia data-theme (zapamiętany motyw)
+    // jeszcze przed hydracją, więc atrybut różni się od tego, co wyrenderował serwer.
+    <html lang="pl" className={`${cinzel.variable} ${lora.variable}`} suppressHydrationWarning>
+      <head>
+        {/* Ustawia zapamiętany motyw przed pierwszym narysowaniem strony (bez „mrugnięcia”). */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       {/* Rozszerzenia przeglądarki (np. Grammarly) dopisują atrybuty do <body> przed hydracją.
           Ostrzeżenie dotyczy tylko atrybutów samego <body>, nie jego zawartości. */}
       <body suppressHydrationWarning>{children}</body>
