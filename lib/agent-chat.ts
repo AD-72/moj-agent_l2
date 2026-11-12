@@ -10,6 +10,7 @@ import { czasTool } from "@/lib/tools/czas";
 import { kalkulatorTool } from "@/lib/tools/kalkulator";
 import { notatkiTool } from "@/lib/tools/notatki";
 import { pogodaTool } from "@/lib/tools/pogoda";
+import { slownikTool } from "@/lib/tools/slownik";
 import { swietaTool } from "@/lib/tools/swieta";
 import { walutyTool } from "@/lib/tools/waluty";
 import { wikipediaTool } from "@/lib/tools/wikipedia";
@@ -40,7 +41,7 @@ export async function runChat(options: { messages: unknown[]; apiKey: string; mo
   // Nazwy narzędzi dla „diagnostyki” (uzupełniane poniżej, bo narzędzie jest częścią tej samej listy).
   const toolNames: string[] = [];
   const tools = {
-    // Zestaw ośmiu narzędzi (dane z publicznych API bez klucza albo lokalne):
+    // Zestaw narzędzi (dane z publicznych API bez klucza albo lokalne):
     pogoda: pogodaTool, // Open-Meteo: prognoza dla miasta i dnia
     waluty: walutyTool, // NBP: kurs i przeliczenie
     swieta: swietaTool, // Nager.Date: dni wolne od pracy
@@ -48,6 +49,7 @@ export async function runChat(options: { messages: unknown[]; apiKey: string; mo
     kalkulator: kalkulatorTool, // działania na liczbach (bez wykonywania kodu)
     czas: czasTool, // data i godzina w podanej strefie
     notatki: notatkiTool, // notatki w pamięci serwera
+    slownik: slownikTool, // Free Dictionary API: słownik angielski
     diagnostyka: createDiagnostykaTool({ model, toolNames: () => toolNames }),
     // Dotychczasowe narzędzia, działają bez zmian:
     // Wyszukiwanie w internecie wykonuje OpenRouter (narzędzie serwerowe), nie nasz kod.

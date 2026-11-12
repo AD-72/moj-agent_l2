@@ -11,6 +11,7 @@ const KNOWN: Record<string, string> = {
   czas: "🕒 czas",
   notatki: "📝 notatki",
   diagnostyka: "🩺 diagnostyka",
+  slownik: "📚 slownik",
   generujObraz: "🖼 generujObraz",
 };
 
