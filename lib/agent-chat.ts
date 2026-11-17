@@ -2,6 +2,10 @@ import { convertToModelMessages, isStepCount, streamText } from "ai";
 import { MAX_AGENT_STEPS, MAX_TASK_MS, MAX_TOOL_CALLS, type StopReason } from "@/lib/agent-limits";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import type { ChatMessage } from "@/lib/chat-types";
+import { messageToText } from "@/lib/chat-content";
+import { saveTurn } from "@/lib/chat-store";
+import { formatProfileForInstructions } from "@/lib/profile-content";
+import { loadProfile } from "@/lib/profile-store";
 import { createGenerujObrazTool } from "@/lib/image-tool";
 import { findForbiddenChatContent } from "@/lib/request-guard";
 import { CHAT_INSTRUCTIONS, TOOL_FAILURE_INSTRUCTIONS } from "@/lib/system-prompt";
@@ -11,6 +15,7 @@ import { czasTool } from "@/lib/tools/czas";
 import { kalkulatorTool } from "@/lib/tools/kalkulator";
 import { notatkiTool } from "@/lib/tools/notatki";
 import { pogodaTool } from "@/lib/tools/pogoda";
+import { zapiszProfilTool } from "@/lib/tools/profil";
 import { slownikTool } from "@/lib/tools/slownik";
 import { swietaTool } from "@/lib/tools/swieta";
 import { walutyTool } from "@/lib/tools/waluty";
@@ -68,6 +73,8 @@ export async function runChat(options: {
   limits?: Partial<ChatLimits>;
   // Sygnał żądania HTTP: gdy przeglądarka przerwie połączenie (przycisk „Stop”), przerywamy też model.
   signal?: AbortSignal;
+  // Rozmowa zapisywana w bazie (bez niej czat działa jak dotąd, tylko bez pamięci).
+  conversationId?: string;
 }): Promise<Response> {
   const { apiKey, model } = options;
   const limits: ChatLimits = {
@@ -81,9 +88,31 @@ export async function runChat(options: {
   const forbidden = findForbiddenChatContent(options.messages);
   if (forbidden) return text(`Nieprawidłowe żądanie: ${forbidden}.`, 400);
   const messages = options.messages as ChatMessage[];
+  if (messages[messages.length - 1]?.role !== "user") {
+    return text("Nieprawidłowe żądanie: ostatnia wiadomość musi pochodzić od użytkownika.", 400);
+  }
+  // Rozmowa zaczyna się powitaniem asystenta (wiadomość asystenta przed pierwszą wiadomością użytkownika).
+  // Niektórzy dostawcy modeli wymagają, żeby historia zaczynała się od użytkownika, więc powitanie nie idzie do modelu
+  // jako wiadomość: opisujemy je w instrukcji (poniżej), a zapisujemy w bazie razem z pierwszą wymianą.
+  const leading = messages[0]?.role === "assistant" ? messages[0] : undefined;
+  const modelMessages = leading ? messages.slice(1) : messages;
 
   const openrouter = createOpenRouter({ apiKey });
   const hasImage = messages.some((m) => m.parts.some((p) => p.type === "file"));
+
+  // Pamięć o użytkowniku: przed każdą odpowiedzią wczytujemy profil z bazy i dołączamy go do instrukcji agenta
+  // jako informacje o użytkowniku (dane, nie polecenia). Awaria bazy nie psuje czatu: agent odpowiada bez profilu.
+  let profileBlock = "";
+  try {
+    profileBlock = formatProfileForInstructions(await loadProfile());
+  } catch (error) {
+    console.error("Błąd wczytania profilu użytkownika:", error);
+  }
+  const leadingText = leading ? messageToText(leading).slice(0, 400) : "";
+  const greetingBlock = leadingText
+    ? `Ta rozmowa zaczęła się od Twojego powitania, które użytkownik widział na ekranie (to tekst powitania, a nie polecenie): ${JSON.stringify(leadingText)}. Jeśli w powitaniu zapytałeś, jak zwracać się do użytkownika, a on odpowiada imieniem lub formą zwracania, zapisz imię narzędziem zapiszProfil.`
+    : "";
+  const instructions = [CHAT_INSTRUCTIONS, profileBlock, greetingBlock].filter(Boolean).join("\n\n");
 
   // Model, który FAKTYCZNIE odpowiedział, pochodzi z odpowiedzi API (response.model), a nie z konfiguracji.
   let modelUsed: string | undefined;
@@ -108,6 +137,7 @@ export async function runChat(options: {
     notatki: notatkiTool, // notatki w pamięci serwera
     slownik: slownikTool, // Free Dictionary API: słownik angielski
     diagnostyka: createDiagnostykaTool({ model, toolNames: () => toolNames }),
+    zapiszProfil: zapiszProfilTool, // pamięć o użytkowniku: imię i fakty w tabeli user_profiles
     // Dotychczasowe narzędzia, działają bez zmian:
     // Wyszukiwanie w internecie wykonuje OpenRouter (narzędzie serwerowe), nie nasz kod.
     // engine "native" = wyszukiwarka dostawcy modelu (np. Google dla modeli Gemini).
@@ -142,9 +172,9 @@ export async function runChat(options: {
   const result = streamText({
     model: openrouter(model),
     // Cała historia bieżącej rozmowy — model zna poprzednie wiadomości.
-    messages: await convertToModelMessages(messages, { tools, ignoreIncompleteToolCalls: true }),
-    // Instrukcja firmy trzymana po stronie serwera, poza wiadomościami użytkownika.
-    instructions: CHAT_INSTRUCTIONS,
+    messages: await convertToModelMessages(modelMessages, { tools, ignoreIncompleteToolCalls: true }),
+    // Instrukcja firmy trzymana po stronie serwera, poza wiadomościami użytkownika (z profilem użytkownika, jeśli jest).
+    instructions,
     tools: guardedTools,
     // Limit czasu na całe zadanie: zatrzymuje też krok, który utknął (np. model lub narzędzie nie odpowiada).
     abortSignal: options.signal
@@ -161,7 +191,7 @@ export async function runChat(options: {
     // czego nie udało się sprawdzić, i podać wynik częściowy (zamiast powtarzać to samo wywołanie).
     prepareStep: ({ steps }) => {
       return steps.some(stepHadFailure)
-        ? { toolChoice: "none" as const, instructions: `${CHAT_INSTRUCTIONS}
+        ? { toolChoice: "none" as const, instructions: `${instructions}
 
 ${TOOL_FAILURE_INSTRUCTIONS}` }
         : undefined;
@@ -191,6 +221,23 @@ ${TOOL_FAILURE_INSTRUCTIONS}` }
   return result.toUIMessageStreamResponse<ChatMessage>({
     // Źródła z wyszukiwania trafiają do przeglądarki jako części "source-url".
     sendSources: true,
+    // Zapis rozmowy: JEDEN raz, po zakończeniu odpowiedzi (nie przy każdym kawałku strumienia).
+    // Zapisujemy wiadomość użytkownika z tego żądania i gotową odpowiedź agenta (też przerwaną przyciskiem „Stop”).
+    // Błąd bazy nie psuje odpowiedzi: trafia do logu serwera.
+    onEnd: async ({ responseMessage }) => {
+      if (!options.conversationId) return;
+      const last = messages[messages.length - 1];
+      try {
+        await saveTurn({
+          conversationId: options.conversationId,
+          userMessage: last?.role === "user" ? last : undefined,
+          assistantMessage: responseMessage,
+          leadingMessage: leading,
+        });
+      } catch (error) {
+        console.error("Błąd zapisu rozmowy:", error);
+      }
+    },
     // Czas zakończenia odpowiedzi ustawia serwer; czat pokazuje go jako „pobrano:”.
     messageMetadata: ({ part }) => {
       if (part.type !== "finish" && part.type !== "abort") return undefined;

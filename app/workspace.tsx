@@ -10,7 +10,7 @@ import styles from "./page.module.css";
 
 type Mode = "chat" | "analysis";
 
-export default function Workspace() {
+export default function Workspace({ conversationId }: { conversationId?: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("chat");
   const [leaving, setLeaving] = useState(false);
@@ -37,6 +37,12 @@ export default function Workspace() {
           </div>
         </div>
         <div className={styles.headerActions}>
+          <Link href="/history" className={styles.headerLink}>
+            Historia
+          </Link>
+          <Link href="/profile" className={styles.headerLink}>
+            Profil
+          </Link>
           <Link href="/dashboard" className={styles.headerLink}>
             Asystent podróży
           </Link>
@@ -70,7 +76,7 @@ export default function Workspace() {
 
       {/* Oba tryby zostają zamontowane, żeby przełączanie nie kasowało rozmowy ani wyniku. */}
       <div className={styles.panel} hidden={mode !== "chat"}>
-        <Chat />
+        <Chat conversationId={conversationId} />
       </div>
       <div className={styles.panel} hidden={mode !== "analysis"}>
         <Analyzer />

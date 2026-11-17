@@ -1,0 +1,95 @@
+/* Profil: lista zapamiętanych pozycji z przyciskami Popraw i Usuń. Kolory tylko z tokenów motywu. */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--brass);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.itemLabel {
+  flex: 0 0 150px;
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+
+.itemLabel::first-letter {
+  text-transform: uppercase;
+}
+
+.itemValue {
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.itemEmpty {
+  flex: 1 1 200px;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.actions button {
+  flex: none;
+  min-height: 38px;
+  padding: 0 14px;
+}
+
+.editor {
+  display: flex;
+  flex: 1 1 280px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor input {
+  flex: 1 1 200px;
+  width: auto;
+  min-height: 42px;
+}
+
+.clearBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.clearBar button {
+  flex: none;
+  min-height: 38px;
+  padding: 0 14px;
+}
+
+.clearQuestion {
+  color: var(--danger-text);
+  font-weight: 600;
+}
+
+@media (max-width: 520px) {
+  .itemLabel {
+    flex-basis: 100%;
+  }
+}

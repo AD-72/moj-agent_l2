@@ -3,9 +3,10 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type FileUIPart } from "ai";
 import { useRouter } from "next/navigation";
-import { Fragment, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { STOP_MESSAGES } from "@/lib/agent-limits";
 import { stripOldFiles } from "@/lib/chat-history";
+import { GREETING_ID_PREFIX, greetingText } from "@/lib/greeting";
 import type { ChatMessage } from "@/lib/chat-types";
 import { IMAGE_PROMPT_SUGGESTIONS } from "@/lib/image-suggestions";
 import { IMAGE_TOOL_NAME } from "@/lib/image-tool-name";
@@ -46,8 +47,33 @@ function isShowableImage(part: { mediaType: string; url: string }): boolean {
   return isAllowedImageType(part.mediaType) && part.url.startsWith(`data:${part.mediaType};base64,`);
 }
 
-export default function Chat() {
+// Powitanie na początku nowej rozmowy: po imieniu, gdy imię jest w profilu; bez imienia zwykłe powitanie
+// i pytanie, jak się zwracać do użytkownika (gdy zapis profilu działa). Profil czytamy z /api/profile (sesja).
+async function loadGreeting(signal?: AbortSignal): Promise<string> {
+  try {
+    const res = await fetch("/api/profile", { signal });
+    if (!res.ok) return greetingText(null, false);
+    const data = (await res.json()) as { enabled: boolean; profile: { name: string | null } };
+    return greetingText(data.profile?.name ?? null, data.enabled);
+  } catch {
+    return greetingText(null, false);
+  }
+}
+
+function greetingMessage(conversationId: string, text: string): ChatMessage {
+  return { id: `${GREETING_ID_PREFIX}${conversationId}`, role: "assistant", parts: [{ type: "text", text }] };
+}
+
+// Pamięć rozmów: "loading" = wczytuję ostatnią rozmowę, "on" = zapis działa, "off" = baza nie jest skonfigurowana,
+// "error" = nie udało się wczytać zapisanej rozmowy (czat działa dalej, bez pamięci).
+type Memory = "loading" | "on" | "off" | "error";
+
+export default function Chat({ conversationId: initialConversationId }: { conversationId?: string }) {
   const router = useRouter();
+  // Identyfikator bieżącej rozmowy (UUID). Ustawiany po wczytaniu ostatniej rozmowy albo losowany dla nowej;
+  // pierwsza wymiana wiadomości tworzy rozmowę w bazie. Ref, bo transport czyta go w chwili wysyłania.
+  const conversationId = useRef("");
+  const [memory, setMemory] = useState<Memory>("loading");
   const fileInput = useRef<HTMLInputElement>(null);
   const messageInput = useRef<HTMLInputElement>(null);
   // Blokada natychmiastowa: stan Reacta odświeża się z opóźnieniem, a podwójne kliknięcie
@@ -65,8 +91,9 @@ export default function Chat() {
       new DefaultChatTransport<ChatMessage>({
         api: "/api/agent",
         // Tryb "chat" w jednym endpoincie /api/agent; serwer przyjmuje tylko pola mode i messages.
-        prepareSendMessagesRequest: ({ messages }) => ({
-          body: { mode: "chat", messages: stripOldFiles(messages) },
+        // Identyfikator rozmowy (conversationId) dochodzi z opcji wysyłania (sendMessage(..., { body })).
+        prepareSendMessagesRequest: ({ messages, body }) => ({
+          body: { mode: "chat", messages: stripOldFiles(messages), ...body },
         }),
       }),
     [],
@@ -99,8 +126,63 @@ export default function Chat() {
   // „Agent pisze…” widać przez cały czas odpowiedzi (od wysłania do końca strumienia),
   // także gdy agent korzysta z narzędzi i nie ma jeszcze tekstu.
   const busy = status === "submitted" || status === "streaming";
-  const canSend = (input.trim().length > 0 || attachment !== null) && !busy && !imageBusy;
+  const canSend = (input.trim().length > 0 || attachment !== null) && !busy && !imageBusy && memory !== "loading";
   const canGenerate = input.trim().length > 0 && !busy && !imageBusy;
+
+  // Po odświeżeniu strony wczytujemy z bazy rozmowę z adresu (/?c=<id>, np. z historii) albo ostatnią zapisaną.
+  // Serwer sprawdza sesję. Adres dostaje identyfikator rozmowy, więc F5 odtwarza dokładnie tę rozmowę.
+  useEffect(() => {
+    const controller = new AbortController();
+    const url = initialConversationId ? `/api/conversations/${initialConversationId}` : "/api/conversations/latest";
+    fetch(url, { signal: controller.signal })
+      .then(async (res) => {
+        if (res.status === 401) {
+          router.refresh(); // sesja wygasła: serwer pokaże ekran hasła
+          return;
+        }
+        if (!res.ok) throw new Error(String(res.status));
+        const data = (await res.json()) as { enabled: boolean; conversation: { id: string } | null; messages: ChatMessage[] };
+        // Rozmowa, której nie ma jeszcze w bazie (nowa), zachowuje identyfikator z adresu.
+        const id = data.conversation?.id ?? initialConversationId ?? crypto.randomUUID();
+        conversationId.current = id;
+        window.history.replaceState(null, "", `/?c=${id}`);
+        if (data.messages.length > 0) setMessages(data.messages);
+        setMemory(data.enabled ? "on" : "off");
+        // Pusta (nowa) rozmowa zaczyna się powitaniem.
+        if (data.messages.length === 0) {
+          const text = await loadGreeting(controller.signal);
+          if (!controller.signal.aborted) {
+            setMessages((prev) => (prev.length === 0 ? [greetingMessage(id, text)] : prev));
+          }
+        }
+      })
+      .catch((e) => {
+        if ((e as { name?: string }).name === "AbortError") return;
+        conversationId.current = initialConversationId ?? crypto.randomUUID();
+        setMemory("error");
+      });
+    return () => controller.abort();
+  }, [router, setMessages, initialConversationId]);
+
+  // „Nowa rozmowa”: pusty czat z nowym identyfikatorem. Stara rozmowa zostaje w bazie.
+  function handleNewConversation() {
+    if (busy || imageBusy || generating.current) return;
+    setMessages([]);
+    const id = crypto.randomUUID();
+    conversationId.current = id;
+    window.history.replaceState(null, "", `/?c=${id}`); // F5 zostaje przy nowej rozmowie, a nie wraca do starej
+    // Nowa rozmowa zaczyna się powitaniem (o ile użytkownik nie zdążył już nic napisać).
+    void loadGreeting().then((text) => {
+      setMessages((prev) => (prev.length === 0 && conversationId.current === id ? [greetingMessage(id, text)] : prev));
+    });
+    setAbortedAfter(null);
+    clearError();
+    setInput("");
+    setAttachment(null);
+    setAttachError(null);
+    setImageError(null);
+    messageInput.current?.focus();
+  }
 
   async function handlePickFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -124,14 +206,18 @@ export default function Chat() {
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const text = input.trim();
-    if ((!text && !attachment) || busy || imageBusy || generating.current) return;
+    if ((!text && !attachment) || busy || imageBusy || generating.current || memory === "loading") return;
     clearError();
     setImageError(null);
     setAttachError(null);
+    // Do każdego zlecenia dołączamy identyfikator rozmowy zapisywanej w bazie.
+    const options = conversationId.current ? { body: { conversationId: conversationId.current } } : undefined;
     if (attachment) {
-      void (text ? sendMessage({ text, files: [attachment.part] }) : sendMessage({ files: [attachment.part] }));
+      void (text
+        ? sendMessage({ text, files: [attachment.part] }, options)
+        : sendMessage({ files: [attachment.part] }, options));
     } else {
-      void sendMessage({ text });
+      void sendMessage({ text }, options);
     }
     setInput("");
     setAttachment(null);
@@ -215,6 +301,21 @@ export default function Chat() {
 
   return (
     <>
+      <div className={styles.chatBar}>
+        <span className={styles.memoryNote} role="status">
+          {memory === "loading" && "Wczytuję ostatnią rozmowę…"}
+          {memory === "off" && "Zapis rozmów jest wyłączony (brak konfiguracji bazy)."}
+          {memory === "error" && "Nie udało się wczytać zapisanej rozmowy. Czat działa, ale bez pamięci."}
+        </span>
+        <button
+          className={styles.secondary}
+          type="button"
+          onClick={handleNewConversation}
+          disabled={busy || imageBusy || memory === "loading"}
+        >
+          Nowa rozmowa
+        </button>
+      </div>
       <section className={styles.chat} aria-label="Rozmowa" aria-live="polite">
         {messages.map((message, index) => {
           const sources = message.role === "assistant" ? collectSources(message.parts) : [];

@@ -1,0 +1,48 @@
+/* Historia rozmów: lista jak pasek boczny w ChatGPT. Kolory tylko z tokenów motywu (jasny i ciemny). */
+.toolbar {
+  display: flex;
+}
+
+.toolbar button {
+  flex: 0 0 auto;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--brass);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.item:hover,
+.item:focus-visible {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+  outline: none;
+}
+
+.itemTitle {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.itemMeta {
+  color: var(--muted);
+  font-size: 0.82rem;
+}

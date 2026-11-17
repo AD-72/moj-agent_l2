@@ -471,6 +471,25 @@
   font-style: italic;
 }
 
+.chatBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 38px;
+}
+
+.chatBar .secondary {
+  flex: none;
+  min-height: 38px;
+  padding: 0 14px;
+}
+
+.memoryNote {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
 .statsLine {
   display: block;
   margin-top: 6px;

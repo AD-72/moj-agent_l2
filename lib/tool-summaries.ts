@@ -87,6 +87,14 @@ const FORMATTERS: Record<string, (o: Record<string, unknown>) => string | undefi
     const firstDefinition = Array.isArray(rec(meanings[0])?.definicje) ? str(rec((rec(meanings[0])?.definicje as unknown[])[0])?.definicja) : undefined;
     return word ? `${word}${firstDefinition ? `: ${firstSentence(firstDefinition)}` : ""}` : undefined;
   },
+  zapiszProfil: (o) => {
+    const saved = rec(o.zapisano);
+    const name = str(saved?.imie);
+    const facts = rec(saved?.fakty);
+    const keys = facts ? Object.keys(facts) : [];
+    const parts = [name ? `imię: ${name}` : undefined, keys.length > 0 ? `fakty: ${keys.join(", ")}` : undefined].filter(Boolean);
+    return parts.length > 0 ? `zapamiętano (${parts.join("; ")})` : "zapamiętano";
+  },
   generujObraz: () => "obraz wygenerowany",
 };
 

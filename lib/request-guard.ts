@@ -9,7 +9,8 @@ export const MAX_MESSAGE_LENGTH = 4000;
 // Jeden endpoint /api/agent z dwoma trybami. Schemat jest ścisły: każde dodatkowe pole
 // (send_now, role, system, permissions...) i nieznany tryb kończą się odmową.
 export const agentRequestSchema = z.discriminatedUnion("mode", [
-  z.strictObject({ mode: z.literal("chat"), messages: z.array(z.unknown()).min(1) }),
+  // conversationId: identyfikator rozmowy zapisywanej w bazie (UUID tworzony w przeglądarce; pierwsza wymiana tworzy rozmowę).
+  z.strictObject({ mode: z.literal("chat"), messages: z.array(z.unknown()).min(1), conversationId: z.uuid().optional() }),
   z.strictObject({ mode: z.literal("analyze"), message: z.string() }),
 ]);
 
