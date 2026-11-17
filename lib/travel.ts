@@ -4,7 +4,7 @@ import { geocodeCity, getForecast, type Place } from "@/lib/tools/pogoda";
 import { getRate } from "@/lib/tools/waluty";
 import { getWikipediaSummary } from "@/lib/tools/wikipedia";
 import { failure, retrievedAt, runTool } from "@/lib/tools/common";
-import type { TravelCard, TravelCardId, TravelResponse } from "@/lib/travel-types";
+import { CARD_TITLES, type TravelCard, type TravelCardId, type TravelEvent, type TravelResponse } from "@/lib/travel-types";
 
 // Panel podróży: dane z pięciu źródeł, pobierane tymi samymi funkcjami, z których korzystają narzędzia agenta
 // (getForecast, getRate, getHolidays, getWikipediaSummary, getTime). Tylko serwer.
@@ -91,13 +91,7 @@ export function describeTimeDifference(minutes: number): string {
   return `Różnica względem Polski: ${sign}${text} godz. (na miejscu jest ${minutes > 0 ? "później" : "wcześniej"})`;
 }
 
-const TITLES: Record<TravelCardId, string> = {
-  pogoda: "Pogoda",
-  waluty: "Waluty",
-  swieta: "Święta",
-  wikipedia: "Wikipedia",
-  czas: "Czas",
-};
+const TITLES = CARD_TITLES;
 
 type Failed = { ok: false; blad: string; pobrano: string };
 
@@ -146,6 +140,8 @@ async function weatherCard(place: Place, date: string): Promise<TravelCard> {
     r.temperaturaMaxC !== undefined ? `max ${fmt(r.temperaturaMaxC, 1)} °C` : null,
     r.temperaturaMinC !== undefined ? `min ${fmt(r.temperaturaMinC, 1)} °C` : null,
   ].filter(Boolean);
+  // Bez temperatury karta nie ma wartości do pokazania: to „Brak danych”, a nie pusta karta „OK”.
+  if (temps.length === 0) return errorCard("pogoda", source, failure("Open-Meteo nie podała temperatury na ten dzień."));
   const details = [`${r.pogoda}`, `Opady: ${r.opady.stan}, ${fmt(r.opady.sumaMm, 1)} mm`];
   if (r.opady.prawdopodobienstwoProc !== undefined) details.push(`Prawdopodobieństwo opadów: ${r.opady.prawdopodobienstwoProc}%`);
   if (day !== date) details.push(`Na miejscu jest już ${formatDatePl(day)}, więc to najwcześniejszy dzień prognozy.`);
@@ -156,7 +152,7 @@ async function weatherCard(place: Place, date: string): Promise<TravelCard> {
     id: "pogoda",
     title: `${TITLES.pogoda} na ${formatDatePl(r.dzien)}`,
     status: "ok",
-    value: temps.length > 0 ? temps.join(", ") : "brak danych o temperaturze",
+    value: temps.join(", "),
     details,
     source: r.zrodlo,
     fetchedAt: r.pobrano,
@@ -242,6 +238,11 @@ async function timeCard(place: Place): Promise<TravelCard> {
   if (!place.timezone) return infoCard("czas", source, "Nie znam strefy czasowej tej miejscowości.");
   const r = await getTime(place.timezone);
   if (isFailed(r)) return errorCard("czas", source, r);
+  // Narzędzie „czas” przy awarii internetu podaje zegar serwera. Panel nie wstawia danych zastępczych:
+  // bez odpowiedzi źródła godzina nie jest pokazywana.
+  if (r.zrodlo.startsWith("zegar serwera")) {
+    return errorCard("czas", source, failure("Źródło czasu (timeapi.io) nie odpowiada, więc nie podaję godziny."));
+  }
   const diff = minutesAheadOfPoland(place.timezone);
   return {
     id: "czas",
@@ -254,24 +255,44 @@ async function timeCard(place: Place): Promise<TravelCard> {
   };
 }
 
-// Pobiera dane z pięciu źródeł równolegle. Nie wołać przed sprawdzeniem sesji.
-export async function buildTravelPanel(cityInput: string, date: string): Promise<TravelResponse> {
+// Pobiera dane z pięciu źródeł równolegle i zgłasza każdą kartę osobno, zaraz po jej przygotowaniu.
+// Nie wołać przed sprawdzeniem sesji.
+export async function runTravelPanel(cityInput: string, date: string, emit: (event: TravelEvent) => void): Promise<void> {
   const found = await runTool("Open-Meteo", () => geocodeCity(cityInput));
-  if (isFailed(found)) return { ok: false, error: found.blad };
+  if (isFailed(found)) {
+    emit({ type: "error", error: found.blad });
+    return;
+  }
   const place = found as Place;
-
-  const cards = await Promise.all([
-    safeCard("pogoda", "Open-Meteo", () => weatherCard(place, date)),
-    safeCard("waluty", "NBP", () => currencyCard(place)),
-    safeCard("swieta", "Nager.Date", () => holidaysCard(place, date)),
-    safeCard("wikipedia", "Wikipedia (pl)", () => wikipediaCard(place)),
-    safeCard("czas", "timeapi.io", () => timeCard(place)),
-  ]);
-
-  return {
-    ok: true,
+  emit({
+    type: "place",
     place: { name: place.name, country: place.country, countryCode: place.countryCode, timezone: place.timezone },
     date,
-    cards,
-  };
+  });
+
+  const emitCard = async (card: Promise<TravelCard>) => emit({ type: "card", card: await card });
+  await Promise.all([
+    emitCard(safeCard("pogoda", "Open-Meteo", () => weatherCard(place, date))),
+    emitCard(safeCard("waluty", "NBP", () => currencyCard(place))),
+    emitCard(safeCard("swieta", "Nager.Date", () => holidaysCard(place, date))),
+    emitCard(safeCard("wikipedia", "Wikipedia (pl)", () => wikipediaCard(place))),
+    emitCard(safeCard("czas", "timeapi.io", () => timeCard(place))),
+  ]);
+  emit({ type: "done" });
+}
+
+// Wersja „wszystko naraz” (testy): zbiera karty ze strumienia zdarzeń w stałej kolejności.
+export async function buildTravelPanel(cityInput: string, date: string): Promise<TravelResponse> {
+  let place: Extract<TravelEvent, { type: "place" }> | undefined;
+  let error: string | undefined;
+  const cards: TravelCard[] = [];
+  await runTravelPanel(cityInput, date, (event) => {
+    if (event.type === "place") place = event;
+    if (event.type === "error") error = event.error;
+    if (event.type === "card") cards.push(event.card);
+  });
+  if (!place) return { ok: false, error: error ?? "Nie udało się pobrać danych." };
+  const order: TravelCardId[] = ["pogoda", "waluty", "swieta", "wikipedia", "czas"];
+  cards.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  return { ok: true, place: place.place, date, cards };
 }

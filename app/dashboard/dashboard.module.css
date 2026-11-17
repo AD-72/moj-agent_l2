@@ -102,12 +102,88 @@
 }
 
 .cardError {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   margin: 0;
   padding: 8px 10px;
   border-radius: 10px;
   background: var(--danger-bg);
   color: var(--danger-text);
   font-size: 0.9rem;
+}
+
+.cardError span {
+  font-size: 0.82rem;
+}
+
+.cardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Stan karty: OK, Ładuję…, Brak danych. Znaczenie podaje tekst, kolor tylko je wzmacnia. */
+.badge {
+  flex: none;
+  padding: 2px 10px;
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.badge[data-state="missing"] {
+  border-color: var(--danger-text);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.badge[data-state="loading"] {
+  background: transparent;
+  color: var(--muted);
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skeleton i {
+  display: block;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--border);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.skeleton i:first-child {
+  width: 70%;
+  height: 22px;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton i {
+    animation: none;
+  }
+}
+
+.missingLine {
+  margin: 8px 0 0;
+  color: var(--danger-text);
+  font-size: 0.88rem;
+  font-weight: 600;
 }
 
 .cardInfo {
@@ -146,4 +222,61 @@
   margin: 0;
   line-height: 1.5;
   color: var(--text);
+}
+
+.resultsDate {
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.single {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Tryb „Porównaj”: dwie kolumny, wiersz = jedno źródło (miasto A po lewej, miasto B po prawej). */
+.compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cityHead {
+  align-self: end; /* nagłówki różnej wysokości kończą się na jednej linii */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 3px solid var(--brass);
+}
+
+.cityHead[data-chosen="true"] {
+  border-bottom-color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 10px 10px 0 0;
+}
+
+.recommended {
+  padding: 2px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Wąski ekran: miasta jedno pod drugim (najpierw cały blok A, potem blok B). */
+@media (max-width: 640px) {
+  .compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .compare > [data-side="B"] {
+    order: 1;
+  }
 }

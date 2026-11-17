@@ -2,6 +2,16 @@
 
 export type TravelCardId = "pogoda" | "waluty" | "swieta" | "wikipedia" | "czas";
 
+// Kolejność kart i ich podstawowe tytuły (karta w trakcie ładowania nie zna jeszcze dokładnego tytułu).
+export const CARD_ORDER: TravelCardId[] = ["pogoda", "waluty", "swieta", "wikipedia", "czas"];
+export const CARD_TITLES: Record<TravelCardId, string> = {
+  pogoda: "Pogoda",
+  waluty: "Waluty",
+  swieta: "Święta",
+  wikipedia: "Wikipedia",
+  czas: "Czas",
+};
+
 // status: "ok" = dane pobrane, "error" = źródło zwróciło błąd, "info" = brak danych z oczywistego powodu
 // (np. cel podróży to Polska, więc nie ma kursu waluty).
 export type TravelCardStatus = "ok" | "error" | "info";
@@ -30,6 +40,19 @@ export type TravelPlace = {
 
 export type TravelResponse =
   | { ok: true; place: TravelPlace; date: string; cards: TravelCard[] }
+  | { ok: false; error: string };
+
+// Zdarzenia strumienia /api/dashboard (jedna linia JSON na zdarzenie). Każda karta przychodzi osobno,
+// zaraz po pobraniu, więc wolne źródło nie wstrzymuje pozostałych.
+export type TravelEvent =
+  | { type: "place"; place: TravelPlace; date: string }
+  | { type: "card"; card: TravelCard }
+  | { type: "error"; error: string }
+  | { type: "done" };
+
+// Rekomendacja w trybie „Porównaj”: choice to A (pierwsze miasto) albo B (drugie), reason to uzasadnienie z danych.
+export type TravelCompareResponse =
+  | { ok: true; choice: "A" | "B"; reason: string }
   | { ok: false; error: string };
 
 export type TravelSummaryResponse = { ok: true; summary: string } | { ok: false; error: string };

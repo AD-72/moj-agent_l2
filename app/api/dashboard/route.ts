@@ -1,4 +1,5 @@
-import { buildTravelPanel } from "@/lib/travel";
+import { runTravelPanel } from "@/lib/travel";
+import type { TravelEvent } from "@/lib/travel-types";
 import { travelRequestSchema } from "@/lib/travel-summary";
 import { hasValidSession } from "@/lib/session";
 
@@ -24,5 +25,33 @@ export async function POST(req: Request) {
     return text("Nieprawidłowe żądanie: podaj miasto (do 80 znaków) i datę w formacie RRRR-MM-DD.", 400);
   }
 
-  return Response.json(await buildTravelPanel(parsed.data.miasto, parsed.data.data));
+  // Odpowiedź to strumień linii JSON (NDJSON): miejsce, potem każda karta osobno, zaraz po pobraniu.
+  // Dzięki temu jedno wolne lub zepsute źródło nie wstrzymuje pozostałych czterech kart.
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: TravelEvent) => {
+        try {
+          controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+        } catch {
+          // przeglądarka zamknęła połączenie: nikt nie czeka na dane
+        }
+      };
+      try {
+        await runTravelPanel(parsed.data.miasto, parsed.data.data, send);
+      } catch (error) {
+        console.error("Panel podróży:", error);
+        send({ type: "error", error: "Nie udało się pobrać danych. Spróbuj ponownie za chwilę." });
+      } finally {
+        try {
+          controller.close();
+        } catch {
+          // już zamknięty
+        }
+      }
+    },
+  });
+  return new Response(stream, {
+    headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" },
+  });
 }

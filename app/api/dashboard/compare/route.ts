@@ -1,0 +1,36 @@
+import { runTravelComparison, travelCompareRequestSchema } from "@/lib/travel-compare";
+import { hasValidSession } from "@/lib/session";
+
+function text(body: string, status: number) {
+  return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+}
+
+// Tryb „Porównaj”: agent poleca jedno z dwóch miast na podstawie danych z kart. Wywołuje model.
+export async function POST(req: Request) {
+  // Sesja jest sprawdzana PRZED wszystkim innym, w tym przed odczytem treści i wywołaniem modelu.
+  if (!(await hasValidSession())) {
+    return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
+  }
+
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    return text("Nieprawidłowe żądanie: treść nie jest poprawnym JSON-em.", 400);
+  }
+  const parsed = travelCompareRequestSchema.safeParse(raw);
+  if (!parsed.success) {
+    return text("Nieprawidłowe żądanie: wymagane są data i dwa różne miasta z kartami w dozwolonym formacie.", 400);
+  }
+
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  const model = process.env.OPENROUTER_MODEL;
+  if (!apiKey || !model) {
+    return text(
+      "Brak konfiguracji: uzupełnij OPENROUTER_API_KEY i OPENROUTER_MODEL w pliku .env.local, a potem uruchom serwer ponownie.",
+      500,
+    );
+  }
+
+  return Response.json(await runTravelComparison({ request: parsed.data, apiKey, model, signal: req.signal }));
+}

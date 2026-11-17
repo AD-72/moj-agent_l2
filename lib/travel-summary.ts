@@ -26,6 +26,7 @@ export const travelSummaryRequestSchema = z.strictObject({
     .array(
       z.strictObject({
         tytul: text(80),
+        zrodlo: text(80),
         status: z.enum(["ok", "error", "info"]),
         wartosc: text(500),
         szczegoly: z.array(text(300)).max(6),
@@ -38,15 +39,28 @@ export const travelSummaryRequestSchema = z.strictObject({
 
 export type TravelSummaryRequest = z.infer<typeof travelSummaryRequestSchema>;
 
+// Nazwy źródeł, których zabrakło, bo nie odpowiedziały (status „error”). Karty „info” (np. waluta Polski)
+// to nie awaria, tylko brak sensu pytania.
+export function missingSources(request: TravelSummaryRequest): string[] {
+  return request.karty
+    .filter((card) => card.status === "error")
+    .map((card) => `${card.tytul} (${card.zrodlo})`); // karty bez danych mają podstawowy tytuł, np. „Waluty”
+}
+
 export function formatCardsForModel(request: TravelSummaryRequest): string {
   const lines = request.karty.map((card) => {
-    if (card.status !== "ok") {
-      return `- ${card.tytul}: BRAK DANYCH (${card.komunikat ?? "nie udało się pobrać"})`;
+    if (card.status === "error") {
+      return `- ${card.tytul}: BRAK DANYCH, źródło ${card.zrodlo} nie odpowiedziało (${card.komunikat ?? "nie udało się pobrać"})`;
+    }
+    if (card.status === "info") {
+      return `- ${card.tytul}: NIE DOTYCZY (${card.komunikat ?? "brak danych z oczywistego powodu"})`;
     }
     const details = card.szczegoly.length > 0 ? `; ${card.szczegoly.join("; ")}` : "";
     return `- ${card.tytul}: ${card.wartosc}${details}`;
   });
-  return `Cel podróży: ${request.miasto}\nData wyjazdu: ${request.data}\nDane z kart:\n${lines.join("\n")}`;
+  const missing = missingSources(request);
+  const missingLine = missing.length > 0 ? `\nBrakujące źródła: ${missing.join(", ")}` : "";
+  return `Cel podróży: ${request.miasto}\nData wyjazdu: ${request.data}\nDane z kart:\n${lines.join("\n")}${missingLine}`;
 }
 
 export async function runTravelSummary(options: {
@@ -55,6 +69,14 @@ export async function runTravelSummary(options: {
   model: string;
   signal?: AbortSignal;
 }): Promise<TravelSummaryResponse> {
+  // Bez żadnych danych nie ma czego podsumowywać: nie pytamy modelu (żeby niczego nie zmyślił).
+  if (!options.request.karty.some((card) => card.status === "ok")) {
+    return {
+      ok: true,
+      summary: "Nie udało się pobrać żadnych danych, więc nie mam czego podsumować. Spróbuj odświeżyć za chwilę.",
+    };
+  }
+
   const openrouter = createOpenRouter({ apiKey: options.apiKey });
   try {
     const result = await generateText({
