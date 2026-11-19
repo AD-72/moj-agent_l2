@@ -831,3 +831,83 @@
 .loginCard .error {
   width: 100%;
 }
+
+/* ===== Źródła z bazy wiedzy pod odpowiedzią ===== */
+.kbSources {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.85rem;
+}
+
+.kbSources > strong {
+  font-family: var(--font-cinzel), Georgia, serif;
+  color: var(--muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.kbSources ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kbItem {
+  padding: 6px 10px;
+  border: 1px solid var(--accent-line);
+  border-left: 3px solid var(--brass);
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+
+.kbHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.kbTitle {
+  color: var(--accent-strong);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.kbSimilarity {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.kbToggle {
+  margin-left: auto;
+  padding: 2px 10px;
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kbToggle:hover {
+  background: var(--accent-line);
+}
+
+.kbFragment {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--accent-line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.85rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -9,6 +9,7 @@ import { stripOldFiles } from "@/lib/chat-history";
 import { GREETING_ID_PREFIX, greetingText } from "@/lib/greeting";
 import type { ChatMessage } from "@/lib/chat-types";
 import { IMAGE_PROMPT_SUGGESTIONS } from "@/lib/image-suggestions";
+import { collectKnowledgeSources, similarityPercent } from "@/lib/knowledge-sources";
 import { IMAGE_TOOL_NAME } from "@/lib/image-tool-name";
 import { modelSourceLabel, type ModelSource } from "@/lib/model-source";
 import { viewImageToolPart } from "@/lib/image-tool-ui";
@@ -101,6 +102,8 @@ export default function Chat({ conversationId: initialConversationId }: { conver
 
   // Id wiadomości użytkownika, po której przerwano zadanie, zanim agent zdążył cokolwiek odpowiedzieć.
   const [abortedAfter, setAbortedAfter] = useState<string | null>(null);
+  // Rozwinięte fragmenty źródeł z bazy wiedzy (klucz: id wiadomości i numer źródła).
+  const [openFragments, setOpenFragments] = useState<Set<string>>(new Set());
 
   const { messages, setMessages, sendMessage, status, error, clearError, stop } = useChat<ChatMessage>({
     transport,
@@ -319,6 +322,8 @@ export default function Chat({ conversationId: initialConversationId }: { conver
       <section className={styles.chat} aria-label="Rozmowa" aria-live="polite">
         {messages.map((message, index) => {
           const sources = message.role === "assistant" ? collectSources(message.parts) : [];
+          // Źródła z bazy wiedzy: fragmenty użyte w odpowiedzi (tylko o wystarczającym podobieństwie).
+          const knowledgeSources = message.role === "assistant" ? collectKnowledgeSources(message.parts) : [];
           const retrieved = formatRetrieved(message.metadata?.retrievedAt);
           // Kroki agenta w kolejności użycia (każde użycie narzędzia to osobny, numerowany krok).
           const tools = message.role === "assistant" ? usedToolSteps(message.parts) : [];
@@ -426,6 +431,46 @@ export default function Chat({ conversationId: initialConversationId }: { conver
               {message.role === "assistant" && message.metadata?.stoppedByUser === true && (
                 <div className={styles.userStopped} role="status">
                   Przerwane przez użytkownika
+                </div>
+              )}
+              {knowledgeSources.length > 0 && (
+                <div className={styles.kbSources} aria-label="Źródła z bazy wiedzy">
+                  <strong>Źródła z bazy wiedzy</strong>
+                  <ul>
+                    {knowledgeSources.map((source, i) => {
+                      const id = `${message.id}:${i}`;
+                      const open = openFragments.has(id);
+                      return (
+                        <li key={id} className={styles.kbItem}>
+                          <div className={styles.kbHead}>
+                            <span className={styles.kbTitle}>{source.title}</span>
+                            <span className={styles.kbSimilarity}>podobieństwo {similarityPercent(source.similarity)}</span>
+                            <button
+                              type="button"
+                              className={styles.kbToggle}
+                              aria-expanded={open}
+                              aria-controls={`fragment-${id}`}
+                              onClick={() =>
+                                setOpenFragments((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(id)) next.delete(id);
+                                  else next.add(id);
+                                  return next;
+                                })
+                              }
+                            >
+                              {open ? "Ukryj fragment" : "Pokaż fragment"}
+                            </button>
+                          </div>
+                          {open && (
+                            <blockquote id={`fragment-${id}`} className={styles.kbFragment}>
+                              {source.text}
+                            </blockquote>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </div>
               )}
               {stopped && (
