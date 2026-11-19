@@ -16,6 +16,7 @@ import { kalkulatorTool } from "@/lib/tools/kalkulator";
 import { notatkiTool } from "@/lib/tools/notatki";
 import { pogodaTool } from "@/lib/tools/pogoda";
 import { zapiszProfilTool } from "@/lib/tools/profil";
+import { searchKnowledgeTool } from "@/lib/tools/searchKnowledge";
 import { slownikTool } from "@/lib/tools/slownik";
 import { swietaTool } from "@/lib/tools/swieta";
 import { walutyTool } from "@/lib/tools/waluty";
@@ -138,6 +139,7 @@ export async function runChat(options: {
     slownik: slownikTool, // Free Dictionary API: słownik angielski
     diagnostyka: createDiagnostykaTool({ model, toolNames: () => toolNames }),
     zapiszProfil: zapiszProfilTool, // pamięć o użytkowniku: imię i fakty w tabeli user_profiles
+    searchKnowledge: searchKnowledgeTool, // baza wiedzy firmy: embedding pytania + match_chunks w Supabase
     // Dotychczasowe narzędzia, działają bez zmian:
     // Wyszukiwanie w internecie wykonuje OpenRouter (narzędzie serwerowe), nie nasz kod.
     // engine "native" = wyszukiwarka dostawcy modelu (np. Google dla modeli Gemini).

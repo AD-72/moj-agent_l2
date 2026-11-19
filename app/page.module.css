@@ -13,6 +13,7 @@
 /* ===== Nagłówek ===== */
 .header {
   display: flex;
+  flex-wrap: wrap; /* wiele linków w nagłówku: przyciski przechodzą pod tytuł zamiast go ściskać */
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
@@ -22,6 +23,7 @@
 
 .brand {
   display: flex;
+  flex: 1 1 280px;
   align-items: center;
   gap: 14px;
   min-width: 0;
@@ -56,9 +58,12 @@
 
 .headerActions {
   display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
-  flex: none;
+  margin-left: auto;
 }
 
 /* ===== Przełącznik motywu ===== */

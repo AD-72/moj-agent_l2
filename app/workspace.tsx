@@ -43,6 +43,9 @@ export default function Workspace({ conversationId }: { conversationId?: string 
           <Link href="/profile" className={styles.headerLink}>
             Profil
           </Link>
+          <Link href="/upload" className={styles.headerLink}>
+            Baza wiedzy
+          </Link>
           <Link href="/dashboard" className={styles.headerLink}>
             Asystent podróży
           </Link>

@@ -87,6 +87,12 @@ const FORMATTERS: Record<string, (o: Record<string, unknown>) => string | undefi
     const firstDefinition = Array.isArray(rec(meanings[0])?.definicje) ? str(rec((rec(meanings[0])?.definicje as unknown[])[0])?.definicja) : undefined;
     return word ? `${word}${firstDefinition ? `: ${firstSentence(firstDefinition)}` : ""}` : undefined;
   },
+  searchKnowledge: (o) => {
+    const hits = Array.isArray(o.wyniki) ? o.wyniki : [];
+    const first = rec(hits[0]);
+    const title = str(first?.tytul);
+    return title ? `baza wiedzy: ${title}${hits.length > 1 ? ` (+${hits.length - 1})` : ""}` : "baza wiedzy: brak pasujących fragmentów";
+  },
   zapiszProfil: (o) => {
     const saved = rec(o.zapisano);
     const name = str(saved?.imie);

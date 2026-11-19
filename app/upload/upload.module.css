@@ -1,0 +1,231 @@
+/* Baza wiedzy: formularz dodawania dokumentu. Kolory tylko z tokenów motywu (jasny i ciemny). */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.content {
+  min-height: 300px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.invalid {
+  border-color: var(--danger-text);
+}
+
+.fieldError {
+  color: var(--danger-text);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+
+.counter {
+  align-self: flex-end;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+
+.counterOver {
+  color: var(--danger-text);
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+}
+
+.actions button {
+  flex: 0 0 auto;
+}
+
+.success {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+/* Etapy importu na żywo */
+.stages {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.92rem;
+}
+
+.stageDone {
+  color: var(--muted);
+}
+
+.stageActive {
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+
+/* Błąd importu: etap, powód i podpowiedź */
+.importError {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-size: 0.95rem;
+}
+
+.importError p {
+  margin: 0;
+}
+
+/* Potwierdzenie zastąpienia dokumentu o tym samym tytule */
+.replaceBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.replaceBox p {
+  margin: 0;
+}
+
+.confirmActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.confirmActions button {
+  flex: none;
+  min-height: 38px;
+  padding: 0 14px;
+}
+
+.confirmQuestion {
+  color: var(--danger-text);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+/* Lista dokumentów w bazie */
+.docs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 24px;
+}
+
+.docsTitle {
+  margin: 0;
+  font-family: var(--font-cinzel), serif;
+  font-size: 1.15rem;
+  color: var(--text);
+}
+
+.docList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.docItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--brass);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.docInfo {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.docTitle {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.docMeta {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.docItem > button {
+  flex: none;
+  min-height: 38px;
+  padding: 0 14px;
+}
+
+/* Wybór sposobu dzielenia tekstu */
+.splitMode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.splitMode legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.radio input {
+  accent-color: var(--accent);
+}
