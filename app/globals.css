@@ -150,3 +150,8 @@ textarea {
   font: inherit;
   color: inherit;
 }
+
+/* Po wylogowaniu treść strony jest ukryta, więc „Wstecz” nie pokaże danych poprzedniej osoby. */
+html[data-signed-out] main {
+  visibility: hidden;
+}

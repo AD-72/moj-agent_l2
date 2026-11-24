@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import AccountBar from "../account";
 import { useEffect, useRef, useState } from "react";
 import pageStyles from "../page.module.css";
 import ThemeToggle from "../theme-toggle";
@@ -51,7 +52,7 @@ async function postJson<T>(url: string, body: unknown, signal: AbortSignal): Pro
   return { status: "ok", data: (await res.json()) as T };
 }
 
-export default function Dashboard() {
+export default function Dashboard({ email }: { email: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("single");
   const [cityA, setCityA] = useState("");
@@ -62,7 +63,6 @@ export default function Dashboard() {
   const [checked, setChecked] = useState<{ mode: Mode; cities: string[]; date: string } | null>(null);
   const [summary, setSummary] = useState<Async<string>>({ status: "idle", text: "" });
   const [comparison, setComparison] = useState<Async<{ choice: "A" | "B"; reason: string }>>({ status: "idle", text: "" });
-  const [leaving, setLeaving] = useState(false);
   // Aktualne zapytanie: nowe zapytanie przerywa poprzednie, a spóźnione odpowiedzi są ignorowane.
   const controller = useRef<AbortController | null>(null);
 
@@ -207,14 +207,6 @@ export default function Dashboard() {
     void run(mode, mode === "compare" ? [a, b] : [a], date);
   }
 
-  async function handleLogout() {
-    setLeaving(true);
-    try {
-      await fetch("/api/logout", { method: "POST" });
-    } finally {
-      router.refresh();
-    }
-  }
 
   const busy = panels[0].loading || panels[1].loading;
   const canSubmit =
@@ -246,9 +238,7 @@ export default function Dashboard() {
             ← Wróć do czatu
           </Link>
           <ThemeToggle />
-          <button className={pageStyles.secondary} type="button" onClick={handleLogout} disabled={leaving}>
-            Wyjdź
-          </button>
+          <AccountBar email={email} />
         </div>
       </header>
 

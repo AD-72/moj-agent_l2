@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { isConversationId } from "@/lib/chat-content";
-import { hasValidSession, isAuthConfigured } from "@/lib/session";
-import LoginForm from "./login-form";
+import { redirect } from "next/navigation";
+import { getAuthUser } from "@/lib/auth";
 import styles from "./page.module.css";
 import Workspace from "./workspace";
 
@@ -22,10 +22,9 @@ export default function Home({ searchParams }: PageProps<"/">) {
 // więc musi działać wyłącznie przy prawdziwym żądaniu, nigdy w prefetchu.
 async function Gate({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
   await connection();
-  if (await hasValidSession()) {
-    // Identyfikator z adresu przechodzi dalej tylko, gdy jest poprawnym UUID.
-    const { c } = await searchParams;
-    return <Workspace conversationId={isConversationId(c) ? c : undefined} />;
-  }
-  return <LoginForm configured={isAuthConfigured()} />;
+  const user = await getAuthUser();
+  if (!user) redirect("/login");
+  // Identyfikator z adresu przechodzi dalej tylko, gdy jest poprawnym UUID.
+  const { c } = await searchParams;
+  return <Workspace conversationId={isConversationId(c) ? c : undefined} email={user.email} />;
 }

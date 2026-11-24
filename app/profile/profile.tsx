@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import AccountBar from "../account";
 import { useEffect, useState } from "react";
 import pageStyles from "../page.module.css";
 import ThemeToggle from "../theme-toggle";
@@ -23,7 +24,7 @@ function label(key: string): string {
   return key.replace(/_/g, " ");
 }
 
-export default function Profile() {
+export default function Profile({ email }: { email: string }) {
   const router = useRouter();
   const [state, setState] = useState<State>({ status: "loading" });
   const [editing, setEditing] = useState<string | null>(null);
@@ -31,7 +32,6 @@ export default function Profile() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
-  const [leaving, setLeaving] = useState(false);
 
   // Profil z bazy (serwer sprawdza sesję).
   useEffect(() => {
@@ -112,14 +112,6 @@ export default function Profile() {
     }
   }
 
-  async function handleLogout() {
-    setLeaving(true);
-    try {
-      await fetch("/api/logout", { method: "POST" });
-    } finally {
-      router.refresh();
-    }
-  }
 
   function renderEditor(profile: ProfileData) {
     return (
@@ -165,9 +157,7 @@ export default function Profile() {
             ← Wróć do czatu
           </Link>
           <ThemeToggle />
-          <button className={pageStyles.secondary} type="button" onClick={handleLogout} disabled={leaving}>
-            Wyjdź
-          </button>
+          <AccountBar email={email} />
         </div>
       </header>
 

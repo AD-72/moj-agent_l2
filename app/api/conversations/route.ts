@@ -1,5 +1,5 @@
 import { listConversations } from "@/lib/chat-store";
-import { hasValidSession } from "@/lib/session";
+import { getAuthUser } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/supabase";
 
 function text(body: string, status: number) {
@@ -9,7 +9,7 @@ function text(body: string, status: number) {
 // Lista zapisanych rozmów (strona /history): tytuł, data i liczba wiadomości, najnowsze na górze.
 export async function GET() {
   // Sesja jest sprawdzana PRZED wszystkim innym, w tym przed dotknięciem bazy.
-  if (!(await hasValidSession())) {
+  if (!(await getAuthUser())) {
     return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   }
 

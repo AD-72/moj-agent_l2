@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import AccountBar from "./account";
 import Analyzer from "./analyzer";
 import Chat from "./chat";
 import ThemeToggle from "./theme-toggle";
@@ -10,19 +11,10 @@ import styles from "./page.module.css";
 
 type Mode = "chat" | "analysis";
 
-export default function Workspace({ conversationId }: { conversationId?: string }) {
+export default function Workspace({ conversationId, email }: { conversationId?: string; email: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("chat");
-  const [leaving, setLeaving] = useState(false);
 
-  async function handleLogout() {
-    setLeaving(true);
-    try {
-      await fetch("/api/logout", { method: "POST" });
-    } finally {
-      router.refresh();
-    }
-  }
 
   return (
     <>
@@ -50,9 +42,7 @@ export default function Workspace({ conversationId }: { conversationId?: string 
             Asystent podróży
           </Link>
           <ThemeToggle />
-          <button className={styles.secondary} type="button" onClick={handleLogout} disabled={leaving}>
-            Wyjdź
-          </button>
+          <AccountBar email={email} />
         </div>
       </header>
 

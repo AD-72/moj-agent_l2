@@ -1,0 +1,60 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import styles from "./page.module.css";
+
+// Chowa treść strony (reguła w globals.css), żeby przy cofnięciu nie mignęły dane poprzedniej osoby.
+function hidePage() {
+  document.documentElement.setAttribute("data-signed-out", "");
+}
+
+// E-mail zalogowanej osoby i przycisk „Wyloguj”, wspólne dla nagłówków wszystkich stron.
+export default function AccountBar({ email }: { email: string }) {
+  const [leaving, setLeaving] = useState(false);
+
+  useEffect(() => {
+    // „Wstecz” może przywrócić stronę z pamięci przeglądarki (bfcache): wtedy ładujemy ją od nowa,
+    // a serwer przekieruje niezalogowaną osobę na /login.
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) window.location.reload();
+    };
+    window.addEventListener("pageshow", onPageShow);
+
+    // Wylogowanie w innej karcie albo wygaśnięcie sesji: też wychodzimy z tej strony.
+    const { data } = createClient().auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        hidePage();
+        window.location.replace("/login");
+      }
+    });
+    return () => {
+      window.removeEventListener("pageshow", onPageShow);
+      data.subscription.unsubscribe();
+    };
+  }, []);
+
+  async function handleLogout() {
+    setLeaving(true);
+    hidePage();
+    try {
+      await createClient().auth.signOut();
+    } finally {
+      // Pełne przeładowanie czyści z pamięci rozmowę, historię i profil poprzedniej osoby.
+      window.location.replace("/login");
+    }
+  }
+
+  return (
+    <>
+      {email && (
+        <span className={styles.accountEmail} title={email}>
+          {email}
+        </span>
+      )}
+      <button className={styles.secondary} type="button" onClick={handleLogout} disabled={leaving}>
+        {leaving ? "Wylogowuję…" : "Wyloguj"}
+      </button>
+    </>
+  );
+}

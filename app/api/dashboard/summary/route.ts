@@ -1,5 +1,5 @@
 import { runTravelSummary, travelSummaryRequestSchema } from "@/lib/travel-summary";
-import { hasValidSession } from "@/lib/session";
+import { getAuthUser } from "@/lib/auth";
 
 function text(body: string, status: number) {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -8,7 +8,7 @@ function text(body: string, status: number) {
 // Podsumowanie panelu podróży napisane przez agenta (2-3 zdania). Wywołuje model, więc działa tylko po zalogowaniu.
 export async function POST(req: Request) {
   // Sesja jest sprawdzana PRZED wszystkim innym, w tym przed odczytem treści i wywołaniem modelu.
-  if (!(await hasValidSession())) {
+  if (!(await getAuthUser())) {
     return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   }
 

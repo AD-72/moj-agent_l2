@@ -1,7 +1,7 @@
 import { classifyImageError, type ImageFailure } from "@/lib/image-errors";
 import { generateIcon } from "@/lib/image-generation";
 import { imageRequestSchema, MAX_IMAGE_PROMPT_LENGTH } from "@/lib/request-guard";
-import { hasValidSession } from "@/lib/session";
+import { getAuthUser } from "@/lib/auth";
 
 function fail(failure: ImageFailure) {
   return Response.json({ ok: false, error: { code: failure.code, message: failure.message } }, { status: failure.status });
@@ -12,7 +12,7 @@ function fail(failure: ImageFailure) {
 // ze wspólnego lib/image-generation.ts.)
 export async function POST(req: Request) {
   // Sesja jest sprawdzana PRZED jakimkolwiek wywołaniem OpenRouter.
-  if (!(await hasValidSession())) {
+  if (!(await getAuthUser())) {
     return Response.json(
       { ok: false, error: { code: "unauthorized", message: "Brak dostępu lub sesja wygasła. Zaloguj się ponownie." } },
       { status: 401 },

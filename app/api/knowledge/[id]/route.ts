@@ -1,5 +1,5 @@
 import { deleteDocument } from "@/lib/knowledge-store";
-import { hasValidSession } from "@/lib/session";
+import { getAuthUser } from "@/lib/auth";
 
 function text(body: string, status: number) {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -11,7 +11,7 @@ const ID = /^[A-Za-z0-9-]{1,64}$/;
 // Usunięcie dokumentu razem z jego fragmentami (przycisk „Usuń” na stronie /upload).
 export async function DELETE(_req: Request, ctx: RouteContext<"/api/knowledge/[id]">) {
   // Sesja jest sprawdzana PRZED wszystkim innym, w tym przed odczytem parametrów i dotknięciem bazy.
-  if (!(await hasValidSession())) {
+  if (!(await getAuthUser())) {
     return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   }
 

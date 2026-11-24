@@ -5,9 +5,9 @@ import { retrievedAt } from "@/lib/tools/common";
 
 // Narzędzie „diagnostyka”: stan agenta. Zwraca nazwę modelu, listę dostępnych narzędzi, limit kroków
 // i informację, czy wymagane zmienne środowiskowe są ustawione. O zmiennych mówi WYŁĄCZNIE „tak” lub „nie”:
-// ich wartości (klucz API, hasło, sekret sesji) nigdy nie opuszczają serwera.
+// ich wartości (klucze API) nigdy nie opuszczają serwera.
 
-const REQUIRED_ENV = ["OPENROUTER_API_KEY", "OPENROUTER_MODEL", "CHAT_PASSWORD", "SESSION_SECRET"] as const;
+const REQUIRED_ENV = ["OPENROUTER_API_KEY", "OPENROUTER_MODEL", "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"] as const;
 
 export function checkEnv(env: Record<string, string | undefined> = process.env) {
   const result: Record<string, "tak" | "nie"> = {};

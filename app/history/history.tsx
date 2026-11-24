@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import AccountBar from "../account";
 import { useEffect, useState } from "react";
 import pageStyles from "../page.module.css";
 import ThemeToggle from "../theme-toggle";
@@ -15,10 +16,9 @@ type State =
   | { status: "error"; message: string }
   | { status: "ready"; enabled: boolean; items: Item[] };
 
-export default function History() {
+export default function History({ email }: { email: string }) {
   const router = useRouter();
   const [state, setState] = useState<State>({ status: "loading" });
-  const [leaving, setLeaving] = useState(false);
 
   // Lista rozmów z bazy (serwer sprawdza sesję): najnowsze na górze.
   useEffect(() => {
@@ -48,14 +48,6 @@ export default function History() {
     router.push(`/?c=${crypto.randomUUID()}`);
   }
 
-  async function handleLogout() {
-    setLeaving(true);
-    try {
-      await fetch("/api/logout", { method: "POST" });
-    } finally {
-      router.refresh();
-    }
-  }
 
   return (
     <>
@@ -72,9 +64,7 @@ export default function History() {
             ← Wróć do czatu
           </Link>
           <ThemeToggle />
-          <button className={pageStyles.secondary} type="button" onClick={handleLogout} disabled={leaving}>
-            Wyjdź
-          </button>
+          <AccountBar email={email} />
         </div>
       </header>
 

@@ -1,6 +1,6 @@
 import { profilePatchSchema } from "@/lib/profile-request";
 import { clearProfile, editProfile, loadProfile } from "@/lib/profile-store";
-import { hasValidSession } from "@/lib/session";
+import { getAuthUser } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/supabase";
 
 function text(body: string, status: number) {
@@ -14,7 +14,7 @@ const DB_ERROR = "Nie udało się połączyć z bazą. Spróbuj ponownie za chwi
 // Profil użytkownika (strona /profile i powitanie w czacie): imię i preferencje z tabeli user_profiles.
 // Każda metoda najpierw sprawdza sesję, zanim dotknie bazy.
 export async function GET() {
-  if (!(await hasValidSession())) return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
+  if (!(await getAuthUser())) return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   if (!isSupabaseConfigured()) return Response.json({ enabled: false, profile: EMPTY }, { headers: noStore });
   try {
     return Response.json({ enabled: true, profile: (await loadProfile()) ?? EMPTY }, { headers: noStore });
@@ -26,7 +26,7 @@ export async function GET() {
 
 // Poprawienie albo usunięcie pojedynczych pozycji (imienia lub faktów). Zmiany trafiają do tego samego wiersza.
 export async function PATCH(req: Request) {
-  if (!(await hasValidSession())) return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
+  if (!(await getAuthUser())) return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
 
   let raw: unknown;
   try {
@@ -50,7 +50,7 @@ export async function PATCH(req: Request) {
 
 // Wyczyszczenie całego profilu.
 export async function DELETE() {
-  if (!(await hasValidSession())) return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
+  if (!(await getAuthUser())) return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   if (!isSupabaseConfigured()) return text("Zapis profilu jest wyłączony (brak konfiguracji bazy).", 503);
   try {
     await clearProfile();

@@ -911,3 +911,12 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.accountEmail {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}

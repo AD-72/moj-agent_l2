@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { hasValidSession, isAuthConfigured } from "@/lib/session";
-import LoginForm from "../login-form";
+import { redirect } from "next/navigation";
+import { getAuthUser } from "@/lib/auth";
 import styles from "../page.module.css";
 import History from "./history";
 
@@ -25,6 +25,7 @@ export default function HistoryPage() {
 // Bez ważnej sesji pokazujemy formularz hasła, a lista rozmów nigdy nie jest pobierana.
 async function Gate() {
   await connection();
-  if (await hasValidSession()) return <History />;
-  return <LoginForm configured={isAuthConfigured()} />;
+  const user = await getAuthUser();
+  if (!user) redirect("/login");
+  return <History email={user.email} />;
 }

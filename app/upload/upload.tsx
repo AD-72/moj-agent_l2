@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import AccountBar from "../account";
 import { useCallback, useEffect, useRef, useState } from "react";
 import pageStyles from "../page.module.css";
 import ThemeToggle from "../theme-toggle";
@@ -43,7 +44,7 @@ function doneText(stage: ImportStageName, chunks: number | null): string {
   return "Zastąpiono poprzednią wersję";
 }
 
-export default function Upload() {
+export default function Upload({ email }: { email: string }) {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -63,7 +64,6 @@ export default function Upload() {
   const [confirmDelete, setConfirmDelete] = useState<string | number | null>(null);
   const [deletingId, setDeletingId] = useState<string | number | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [leaving, setLeaving] = useState(false);
   // Blokada natychmiastowa: stan Reacta odświeża się z opóźnieniem, a podwójne kliknięcie mogłoby wysłać dokument dwa razy.
   const submitting = useRef(false);
 
@@ -247,14 +247,6 @@ export default function Upload() {
     }
   }
 
-  async function handleLogout() {
-    setLeaving(true);
-    try {
-      await fetch("/api/logout", { method: "POST" });
-    } finally {
-      router.refresh();
-    }
-  }
 
   const over = content.length > MAX_CONTENT_LENGTH;
   const reached = stage ? STAGE_ORDER.slice(0, STAGE_ORDER.indexOf(stage) + 1) : [];
@@ -274,9 +266,7 @@ export default function Upload() {
             ← Wróć do czatu
           </Link>
           <ThemeToggle />
-          <button className={pageStyles.secondary} type="button" onClick={handleLogout} disabled={leaving}>
-            Wyjdź
-          </button>
+          <AccountBar email={email} />
         </div>
       </header>
 

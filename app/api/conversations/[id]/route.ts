@@ -1,5 +1,5 @@
 import { isConversationId, loadConversationById } from "@/lib/chat-store";
-import { hasValidSession } from "@/lib/session";
+import { getAuthUser } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/supabase";
 
 function text(body: string, status: number) {
@@ -10,7 +10,7 @@ function text(body: string, status: number) {
 // Rozmowa, której jeszcze nie ma w bazie (nowa, bez wiadomości), to pusty wynik, a nie błąd.
 export async function GET(_req: Request, ctx: RouteContext<"/api/conversations/[id]">) {
   // Sesja jest sprawdzana PRZED wszystkim innym, w tym przed odczytem parametrów i dotknięciem bazy.
-  if (!(await hasValidSession())) {
+  if (!(await getAuthUser())) {
     return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   }
 
