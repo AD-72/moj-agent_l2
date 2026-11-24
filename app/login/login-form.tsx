@@ -11,6 +11,14 @@ type Tab = "login" | "signup";
 
 const MIN_PASSWORD = 8;
 
+// Komunikaty po powrocie z logowania przez Google (kody z /auth/callback i /auth/google).
+const GOOGLE_ERRORS: Record<string, string> = {
+  google_anulowano: "Logowanie przez Google zostało anulowane. Możesz spróbować ponownie albo zalogować się e-mailem.",
+  google_konto_haslo:
+    "Konto z tym adresem e-mail już istnieje i jest chronione hasłem, a konta nie są łączone z Google. Zaloguj się e-mailem i hasłem.",
+  google_blad: "Nie udało się zalogować przez Google albo logowanie zostało przerwane. Spróbuj ponownie albo zaloguj się e-mailem.",
+};
+
 // Zamienia błąd Supabase Auth na zrozumiały komunikat po polsku.
 function polishError(error: { code?: string; message?: string; status?: number }): string {
   switch (error.code) {
@@ -47,11 +55,14 @@ function polishError(error: { code?: string; message?: string; status?: number }
 
 export default function LoginForm() {
   // Dokąd wrócić po zalogowaniu (tylko ścieżka wewnątrz aplikacji, reszta daje „/”).
-  const next = safeNextPath(useSearchParams().get("next"));
+  const params = useSearchParams();
+  const next = safeNextPath(params.get("next"));
+  // Błąd po powrocie z Google (/login?error=...): pokazujemy tylko znane komunikaty, nigdy surowej treści z adresu.
+  const returnedError = GOOGLE_ERRORS[params.get("error") ?? ""] ?? null;
   const [tab, setTab] = useState<Tab>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(returnedError);
   const [info, setInfo] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -152,6 +163,15 @@ export default function LoginForm() {
             pliku .env.local i uruchom serwer ponownie.
           </p>
         )}
+
+        {/* Logowanie przez Google: zwykły formularz POST do serwera, który zaczyna przepływ u dostawcy (PKCE). */}
+        <form className={styles.form} method="post" action="/auth/google">
+          <input type="hidden" name="next" value={next} />
+          <button className={styles.googleButton} type="submit" disabled={pending || !configured}>
+            Zaloguj przez Google
+          </button>
+        </form>
+        <p className={styles.orDivider}>lub e-mailem</p>
 
         <form className={styles.form} onSubmit={handleSubmit} noValidate>
           <input

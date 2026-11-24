@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { getAuthUser } from "@/lib/auth";
+import { accountOf, getAuthUser } from "@/lib/auth";
 import styles from "../page.module.css";
 import Upload from "./upload";
 
@@ -27,5 +27,5 @@ async function Gate() {
   await connection();
   const user = await getAuthUser();
   if (!user) redirect("/login");
-  return <Upload email={user.email} />;
+  return <Upload account={accountOf(user)} />;
 }

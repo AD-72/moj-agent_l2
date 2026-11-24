@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AccountBar from "../account";
+import type { AccountInfo } from "@/lib/account-types";
 import { useEffect, useRef, useState } from "react";
 import pageStyles from "../page.module.css";
 import ThemeToggle from "../theme-toggle";
@@ -52,7 +53,7 @@ async function postJson<T>(url: string, body: unknown, signal: AbortSignal): Pro
   return { status: "ok", data: (await res.json()) as T };
 }
 
-export default function Dashboard({ email }: { email: string }) {
+export default function Dashboard({ account }: { account: AccountInfo }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("single");
   const [cityA, setCityA] = useState("");
@@ -238,7 +239,7 @@ export default function Dashboard({ email }: { email: string }) {
             ← Wróć do czatu
           </Link>
           <ThemeToggle />
-          <AccountBar email={email} />
+          <AccountBar account={account} />
         </div>
       </header>
 

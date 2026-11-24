@@ -41,6 +41,23 @@ export async function loadProfile(db: SupabaseClient): Promise<Profile | null> {
   return row ? { name: row.name, preferences: asPreferences(row.preferences) } : null;
 }
 
+// Zapisuje imię (np. z konta Google) TYLKO wtedy, gdy profil nie ma jeszcze imienia. Istniejącego imienia nie nadpisuje.
+// Zwraca true, gdy imię zostało zapisane. Rzuca błąd przy awarii bazy.
+export async function ensureProfileName(db: SupabaseClient, rawName: string): Promise<boolean> {
+  const prepared = prepareName(rawName);
+  if (prepared.name === undefined) return false;
+  const existing = await loadRow(db);
+  if (existing?.name && existing.name.trim() !== "") return false;
+  if (existing) {
+    const updated = await db.from("user_profiles").update({ name: prepared.name }).eq("id", existing.id);
+    if (updated.error) throw updated.error;
+  } else {
+    const inserted = await db.from("user_profiles").insert({ name: prepared.name, preferences: {} });
+    if (inserted.error) throw inserted.error;
+  }
+  return true;
+}
+
 export type RememberResult =
   | {
       ok: true;

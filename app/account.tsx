@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { AccountInfo } from "@/lib/account-types";
 import { forgetNewConversations } from "@/lib/new-conversations";
 import { createClient } from "@/lib/supabase/client";
 import styles from "./page.module.css";
@@ -11,8 +12,13 @@ function hidePage() {
 }
 
 // E-mail zalogowanej osoby i przycisk „Wyloguj”, wspólne dla nagłówków wszystkich stron.
-export default function AccountBar({ email }: { email: string }) {
+export default function AccountBar({ account }: { account: AccountInfo }) {
   const [leaving, setLeaving] = useState(false);
+  // Zdjęcie, które się nie wczytało (np. odmowa serwera zdjęć), zastępujemy kółkiem z literą zamiast pustego obrazka.
+  const [avatarBroken, setAvatarBroken] = useState(false);
+  const label = account.name || account.email;
+  const initial = Array.from(label.trim())[0]?.toLocaleUpperCase("pl") ?? "";
+  const showPhoto = account.avatarUrl !== "" && !avatarBroken;
 
   useEffect(() => {
     // „Wstecz” może przywrócić stronę z pamięci przeglądarki (bfcache): wtedy ładujemy ją od nowa,
@@ -41,7 +47,7 @@ export default function AccountBar({ email }: { email: string }) {
     forgetNewConversations();
     hidePage();
     try {
-      await createClient().auth.signOut();
+      await createClient().auth.signOut({ scope: "local" }); // kończy tylko tę sesję, nie logowania na innych urządzeniach
     } finally {
       // Pełne przeładowanie czyści z pamięci rozmowę, historię i profil poprzedniej osoby.
       window.location.replace("/login");
@@ -50,9 +56,28 @@ export default function AccountBar({ email }: { email: string }) {
 
   return (
     <>
-      {email && (
-        <span className={styles.accountEmail} title={email}>
-          {email}
+      {showPhoto ? (
+        // Zwykły znacznik img (avatar z konta Google); referrerPolicy chroni przed odmową ładowania zdjęć Google.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          className={styles.accountAvatar}
+          src={account.avatarUrl}
+          alt=""
+          width={28}
+          height={28}
+          referrerPolicy="no-referrer"
+          onError={() => setAvatarBroken(true)}
+        />
+      ) : (
+        initial && (
+          <span className={styles.accountInitial} aria-hidden>
+            {initial}
+          </span>
+        )
+      )}
+      {label && (
+        <span className={styles.accountEmail} title={account.email}>
+          {label}
         </span>
       )}
       <button className={styles.secondary} type="button" onClick={handleLogout} disabled={leaving}>

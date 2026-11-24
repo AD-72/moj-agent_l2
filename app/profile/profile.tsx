@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AccountBar from "../account";
+import type { AccountInfo } from "@/lib/account-types";
 import { useEffect, useState } from "react";
 import pageStyles from "../page.module.css";
 import ThemeToggle from "../theme-toggle";
@@ -24,7 +25,7 @@ function label(key: string): string {
   return key.replace(/_/g, " ");
 }
 
-export default function Profile({ email }: { email: string }) {
+export default function Profile({ account }: { account: AccountInfo }) {
   const router = useRouter();
   const [state, setState] = useState<State>({ status: "loading" });
   const [editing, setEditing] = useState<string | null>(null);
@@ -157,7 +158,7 @@ export default function Profile({ email }: { email: string }) {
             ← Wróć do czatu
           </Link>
           <ThemeToggle />
-          <AccountBar email={email} />
+          <AccountBar account={account} />
         </div>
       </header>
 

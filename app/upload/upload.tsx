@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AccountBar from "../account";
+import type { AccountInfo } from "@/lib/account-types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import pageStyles from "../page.module.css";
 import ThemeToggle from "../theme-toggle";
@@ -44,7 +45,7 @@ function doneText(stage: ImportStageName, chunks: number | null): string {
   return "Zastąpiono poprzednią wersję";
 }
 
-export default function Upload({ email }: { email: string }) {
+export default function Upload({ account }: { account: AccountInfo }) {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -266,7 +267,7 @@ export default function Upload({ email }: { email: string }) {
             ← Wróć do czatu
           </Link>
           <ThemeToggle />
-          <AccountBar email={email} />
+          <AccountBar account={account} />
         </div>
       </header>
 

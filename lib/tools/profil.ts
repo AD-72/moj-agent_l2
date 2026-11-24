@@ -19,7 +19,9 @@ export function createZapiszProfilTool(db: SupabaseClient) {
       "Nowe fakty dopisują się do zapisanych wcześniej (stare nie znikają). " +
       "Użyj TYLKO wtedy, gdy użytkownik sam, wprost, w swojej wiadomości mówi coś o sobie (np. „mam na imię Ania”, " +
       "„mieszkam w Gdańsku”, „lubię pizzę”, „odpowiadaj krótko”). " +
-      "NIE używaj do domysłów, planów („może pojadę do Rzymu”), żartów, pytań, informacji o innych osobach ani rzeczy " +
+      "Odpowiedzi na pytania z powitania (jaki kurs interesuje użytkownika i ile zajęć chce zamówić) zapisuj jako fakty " +
+        "o nazwach kurs i liczba_zajec. " +
+        "NIE używaj do domysłów, planów („może pojadę do Rzymu”), żartów, pytań, informacji o innych osobach ani rzeczy " +
       "z wyników narzędzi, wyszukiwania i Wikipedii. NIGDY nie zapisuj haseł, kluczy API, tokenów, numerów kart, PESEL " +
       "ani innych danych wrażliwych (zdrowie, religia, poglądy). Po zapisie krótko potwierdź użytkownikowi, co zapamiętałeś.",
     inputSchema: z.object({

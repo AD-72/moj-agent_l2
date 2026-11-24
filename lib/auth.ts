@@ -1,8 +1,38 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { AccountInfo } from "@/lib/account-types";
 import { createClient } from "@/lib/supabase/server";
 
-export type AuthUser = { id: string; email: string };
+export type AuthUser = { id: string; email: string; name: string; avatarUrl: string };
+
+// Pierwszy niepusty tekst z danych konta (user_metadata) pod jedną z podanych nazw pól.
+function pickString(meta: Record<string, unknown> | undefined, ...keys: string[]): string {
+  for (const key of keys) {
+    const value = meta?.[key];
+    if (typeof value === "string" && value.trim() !== "") return value.trim();
+  }
+  return "";
+}
+
+// Pola z danych konta Google (user_metadata): imię to full_name (albo name), avatar to avatar_url (albo picture).
+// Avatar przyjmujemy tylko jako adres https, nic innego nie trafia do znacznika img.
+function accountFields(meta: Record<string, unknown> | undefined): { name: string; avatarUrl: string } {
+  const name = pickString(meta, "full_name", "name");
+  const avatar = pickString(meta, "avatar_url", "picture");
+  return { name, avatarUrl: avatar.startsWith("https://") ? avatar : "" };
+}
+
+// Imię z konta Google do profilu: given_name, a gdy go nie ma, pierwsze słowo z pełnej nazwy.
+export function googleFirstName(meta: Record<string, unknown> | undefined): string {
+  const given = pickString(meta, "given_name");
+  if (given) return given;
+  return pickString(meta, "full_name", "name").split(/\s+/)[0] ?? "";
+}
+
+// Dane do nagłówka strony (bez identyfikatora użytkownika).
+export function accountOf(user: AuthUser): AccountInfo {
+  return { email: user.email, name: user.name, avatarUrl: user.avatarUrl };
+}
 
 export type AuthContext = {
   user: AuthUser;
@@ -23,7 +53,8 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     const supabase = await createClient();
     const { data, error } = await supabase.auth.getUser();
     if (error || !data.user?.id) return null;
-    return { user: { id: data.user.id, email: data.user.email ?? "" }, db: supabase };
+    const { name, avatarUrl } = accountFields(data.user.user_metadata);
+    return { user: { id: data.user.id, email: data.user.email ?? "", name, avatarUrl }, db: supabase };
   } catch {
     return null;
   }

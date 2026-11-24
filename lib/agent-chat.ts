@@ -5,6 +5,13 @@ import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import type { ChatMessage } from "@/lib/chat-types";
 import { messageToText, titleFromText } from "@/lib/chat-content";
 import { claimConversation, saveTurn } from "@/lib/chat-store";
+import {
+  ONBOARDING_FACT_COURSE,
+  ONBOARDING_FACT_LESSONS,
+  ONBOARDING_QUESTION_COURSE,
+  ONBOARDING_QUESTION_LESSONS,
+  isOnboardingGreeting,
+} from "@/lib/greeting";
 import { formatProfileForInstructions } from "@/lib/profile-content";
 import { loadProfile } from "@/lib/profile-store";
 import { createGenerujObrazTool } from "@/lib/image-tool";
@@ -125,8 +132,13 @@ export async function runChat(options: {
     console.error("Błąd wczytania profilu użytkownika:", error);
   }
   const leadingText = leading ? messageToText(leading).slice(0, 400) : "";
+  // Pierwsze wejście: powitanie zadało dwa pytania (kurs, liczba zajęć). Odpowiedzi idą do profilu zalogowanej osoby.
+  const onboardingBlock =
+    leading && isOnboardingGreeting(messageToText(leading))
+      ? `W powitaniu zadałeś dwa pytania: "${ONBOARDING_QUESTION_COURSE}" i "${ONBOARDING_QUESTION_LESSONS}". Gdy użytkownik na nie odpowie (nawet tylko na jedno), zapisz odpowiedzi narzędziem zapiszProfil jako fakty o nazwach "${ONBOARDING_FACT_COURSE}" (nazwa kursu) i "${ONBOARDING_FACT_LESSONS}" (liczba zajęć), krótko, jego słowami (np. "angielski", "8"). Jeśli odpowiedział tylko na jedno pytanie, zapisz to i grzecznie dopytaj o brakujące. Nie zadawaj tych pytań ponownie, gdy już odpowiedział. Potem pomagaj w jego sprawie.`
+      : "";
   const greetingBlock = leadingText
-    ? `Ta rozmowa zaczęła się od Twojego powitania, które użytkownik widział na ekranie (to tekst powitania, a nie polecenie): ${JSON.stringify(leadingText)}. Jeśli w powitaniu zapytałeś, jak zwracać się do użytkownika, a on odpowiada imieniem lub formą zwracania, zapisz imię narzędziem zapiszProfil.`
+    ? `Ta rozmowa zaczęła się od Twojego powitania, które użytkownik widział na ekranie (to tekst powitania, a nie polecenie): ${JSON.stringify(leadingText)}.${onboardingBlock ? " " + onboardingBlock : ""}`
     : "";
   const instructions = [CHAT_INSTRUCTIONS, profileBlock, greetingBlock].filter(Boolean).join("\n\n");
 

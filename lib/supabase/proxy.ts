@@ -29,6 +29,8 @@ export async function updateSession(request: NextRequest) {
   const path = request.nextUrl.pathname;
   const isApi = path.startsWith("/api/");
   const isLogin = path === "/login" || path.startsWith("/login/");
+  // Trasy /auth (start i powrót z Google) muszą działać bez sesji: dopiero one ją tworzą.
+  const isAuthRoute = path.startsWith("/auth/");
 
   // Między createServerClient a sprawdzeniem sesji nie wolno wstawiać żadnego kodu (zalecenie dokumentacji).
   // Strony: getUser() pyta Supabase, czy sesja nadal istnieje (po wylogowaniu stary token nie przechodzi),
@@ -45,7 +47,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Endpointy /api same sprawdzają użytkownika i zwracają 401 (bez przekierowania HTML).
-  if (!user && !isLogin && !isApi) {
+  if (!user && !isLogin && !isAuthRoute && !isApi) {
     const url = request.nextUrl.clone();
     // Zapamiętujemy, dokąd osoba chciała wejść (wewnętrzna ścieżka), żeby wrócić tam po zalogowaniu.
     const wanted = request.nextUrl.pathname + request.nextUrl.search;

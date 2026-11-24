@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import AccountBar from "./account";
+import type { AccountInfo } from "@/lib/account-types";
 import Analyzer from "./analyzer";
 import Chat from "./chat";
 import ThemeToggle from "./theme-toggle";
@@ -11,7 +12,7 @@ import styles from "./page.module.css";
 
 type Mode = "chat" | "analysis";
 
-export default function Workspace({ conversationId, email }: { conversationId?: string; email: string }) {
+export default function Workspace({ conversationId, account }: { conversationId?: string; account: AccountInfo }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("chat");
 
@@ -42,7 +43,7 @@ export default function Workspace({ conversationId, email }: { conversationId?: 
             Asystent podróży
           </Link>
           <ThemeToggle />
-          <AccountBar email={email} />
+          <AccountBar account={account} />
         </div>
       </header>
 

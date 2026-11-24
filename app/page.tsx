@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { isConversationId } from "@/lib/chat-content";
 import { redirect } from "next/navigation";
-import { getAuthUser } from "@/lib/auth";
+import { accountOf, getAuthUser } from "@/lib/auth";
 import styles from "./page.module.css";
 import Workspace from "./workspace";
 
@@ -26,5 +26,5 @@ async function Gate({ searchParams }: { searchParams: PageProps<"/">["searchPara
   if (!user) redirect("/login");
   // Identyfikator z adresu przechodzi dalej tylko, gdy jest poprawnym UUID.
   const { c } = await searchParams;
-  return <Workspace conversationId={isConversationId(c) ? c : undefined} email={user.email} />;
+  return <Workspace conversationId={isConversationId(c) ? c : undefined} account={accountOf(user)} />;
 }

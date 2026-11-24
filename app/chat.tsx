@@ -49,14 +49,17 @@ function isShowableImage(part: { mediaType: string; url: string }): boolean {
   return isAllowedImageType(part.mediaType) && part.url.startsWith(`data:${part.mediaType};base64,`);
 }
 
-// Powitanie na początku nowej rozmowy: po imieniu, gdy imię jest w profilu; bez imienia zwykłe powitanie
-// i pytanie, jak się zwracać do użytkownika (gdy zapis profilu działa). Profil czytamy z /api/profile (sesja).
+// Powitanie na początku nowej rozmowy: po imieniu, gdy imię jest w profilu; przy całkiem pustym profilu (pierwsze wejście)
+// powitanie z dwoma pytaniami (kurs, liczba zajęć). Profil czytamy z /api/profile (sesja), więc to profil zalogowanej osoby.
 async function loadGreeting(signal?: AbortSignal): Promise<string> {
   try {
     const res = await fetch("/api/profile", { signal });
     if (!res.ok) return greetingText(null, false);
-    const data = (await res.json()) as { enabled: boolean; profile: { name: string | null } };
-    return greetingText(data.profile?.name ?? null, data.enabled);
+    const data = (await res.json()) as {
+      enabled: boolean;
+      profile: { name: string | null; preferences?: Record<string, unknown> };
+    };
+    return greetingText(data.profile ?? null, data.enabled);
   } catch {
     return greetingText(null, false);
   }

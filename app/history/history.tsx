@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AccountBar from "../account";
+import type { AccountInfo } from "@/lib/account-types";
 import { markNewConversation } from "@/lib/new-conversations";
 import { useEffect, useState } from "react";
 import pageStyles from "../page.module.css";
@@ -17,7 +18,7 @@ type State =
   | { status: "error"; message: string }
   | { status: "ready"; enabled: boolean; items: Item[] };
 
-export default function History({ email }: { email: string }) {
+export default function History({ account }: { account: AccountInfo }) {
   const router = useRouter();
   const [state, setState] = useState<State>({ status: "loading" });
 
@@ -67,7 +68,7 @@ export default function History({ email }: { email: string }) {
             ← Wróć do czatu
           </Link>
           <ThemeToggle />
-          <AccountBar email={email} />
+          <AccountBar account={account} />
         </div>
       </header>
 
