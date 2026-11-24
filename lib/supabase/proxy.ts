@@ -26,14 +26,23 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  // Między createServerClient a getClaims nie wolno wstawiać żadnego kodu (zalecenie dokumentacji).
-  // getClaims() sprawdza podpis tokenu i odświeża sesję, gdy wygasa.
-  const { data } = await supabase.auth.getClaims();
-  const user = data?.claims;
-
   const path = request.nextUrl.pathname;
   const isApi = path.startsWith("/api/");
   const isLogin = path === "/login" || path.startsWith("/login/");
+
+  // Między createServerClient a sprawdzeniem sesji nie wolno wstawiać żadnego kodu (zalecenie dokumentacji).
+  // Strony: getUser() pyta Supabase, czy sesja nadal istnieje (po wylogowaniu stary token nie przechodzi),
+  // więc niezalogowana osoba dostaje prawdziwe 307 na /login, a nie 200 z przekierowaniem w treści.
+  // Endpointy /api: samo getClaims() wystarczy do odświeżenia sesji, bo każdy endpoint i tak woła getAuthUser()
+  // (getUser) i zwraca 401, więc nie płacimy za dwa zapytania do Supabase.
+  let user: boolean;
+  if (isApi) {
+    const { data } = await supabase.auth.getClaims();
+    user = Boolean(data?.claims);
+  } else {
+    const { data } = await supabase.auth.getUser();
+    user = Boolean(data.user);
+  }
 
   // Endpointy /api same sprawdzają użytkownika i zwracają 401 (bez przekierowania HTML).
   if (!user && !isLogin && !isApi) {

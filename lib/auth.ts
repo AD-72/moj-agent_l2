@@ -4,7 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 export type AuthUser = { id: string; email: string };
 
 // Jedyne źródło tożsamości: zweryfikowana sesja Supabase.
-// getClaims() sprawdza podpis tokenu (a nie tylko czyta ciasteczko).
+// getUser() pyta serwer Supabase Auth, czy sesja nadal istnieje. Samo getClaims() sprawdza tylko podpis
+// tokenu, więc token skopiowany przed wylogowaniem działałby jeszcze do końca swojej ważności.
 // Zwraca null, gdy nie ma ważnej sesji albo Supabase Auth nie jest skonfigurowany.
 export async function getAuthUser(): Promise<AuthUser | null> {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
@@ -12,10 +13,9 @@ export async function getAuthUser(): Promise<AuthUser | null> {
   }
   try {
     const supabase = await createClient();
-    const { data, error } = await supabase.auth.getClaims();
-    const claims = data?.claims;
-    if (error || !claims?.sub) return null;
-    return { id: claims.sub, email: typeof claims.email === "string" ? claims.email : "" };
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user?.id) return null;
+    return { id: data.user.id, email: data.user.email ?? "" };
   } catch {
     return null;
   }
