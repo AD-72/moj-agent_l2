@@ -1,9 +1,10 @@
 import { convertToModelMessages, isStepCount, streamText } from "ai";
 import { MAX_AGENT_STEPS, MAX_TASK_MS, MAX_TOOL_CALLS, type StopReason } from "@/lib/agent-limits";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import type { ChatMessage } from "@/lib/chat-types";
-import { messageToText } from "@/lib/chat-content";
-import { saveTurn } from "@/lib/chat-store";
+import { messageToText, titleFromText } from "@/lib/chat-content";
+import { claimConversation, saveTurn } from "@/lib/chat-store";
 import { formatProfileForInstructions } from "@/lib/profile-content";
 import { loadProfile } from "@/lib/profile-store";
 import { createGenerujObrazTool } from "@/lib/image-tool";
@@ -15,8 +16,8 @@ import { czasTool } from "@/lib/tools/czas";
 import { kalkulatorTool } from "@/lib/tools/kalkulator";
 import { notatkiTool } from "@/lib/tools/notatki";
 import { pogodaTool } from "@/lib/tools/pogoda";
-import { zapiszProfilTool } from "@/lib/tools/profil";
-import { searchKnowledgeTool } from "@/lib/tools/searchKnowledge";
+import { createZapiszProfilTool } from "@/lib/tools/profil";
+import { createSearchKnowledgeTool } from "@/lib/tools/searchKnowledge";
 import { slownikTool } from "@/lib/tools/slownik";
 import { swietaTool } from "@/lib/tools/swieta";
 import { walutyTool } from "@/lib/tools/waluty";
@@ -76,6 +77,8 @@ export async function runChat(options: {
   signal?: AbortSignal;
   // Rozmowa zapisywana w bazie (bez niej czat działa jak dotąd, tylko bez pamięci).
   conversationId?: string;
+  // Klient bazy ZALOGOWANEJ osoby (RLS). Z niego korzystają: wczytanie profilu, narzędzie zapiszProfil i zapis rozmowy.
+  db: SupabaseClient;
 }): Promise<Response> {
   const { apiKey, model } = options;
   const limits: ChatLimits = {
@@ -98,6 +101,18 @@ export async function runChat(options: {
   const leading = messages[0]?.role === "assistant" ? messages[0] : undefined;
   const modelMessages = leading ? messages.slice(1) : messages;
 
+  // Rozmowa musi należeć do zalogowanej osoby: cudzy identyfikator kończy się „Nie znaleziono” PRZED wywołaniem modelu,
+  // bez żadnego zapisu. Awaria bazy nie psuje czatu (działa wtedy bez pamięci).
+  if (options.conversationId) {
+    const lastUser = messages[messages.length - 1];
+    try {
+      const mine = await claimConversation(options.db, options.conversationId, titleFromText(messageToText(lastUser)));
+      if (!mine) return text("Nie znaleziono.", 404);
+    } catch (error) {
+      console.error("Błąd sprawdzenia rozmowy:", error);
+    }
+  }
+
   const openrouter = createOpenRouter({ apiKey });
   const hasImage = messages.some((m) => m.parts.some((p) => p.type === "file"));
 
@@ -105,7 +120,7 @@ export async function runChat(options: {
   // jako informacje o użytkowniku (dane, nie polecenia). Awaria bazy nie psuje czatu: agent odpowiada bez profilu.
   let profileBlock = "";
   try {
-    profileBlock = formatProfileForInstructions(await loadProfile());
+    profileBlock = formatProfileForInstructions(await loadProfile(options.db));
   } catch (error) {
     console.error("Błąd wczytania profilu użytkownika:", error);
   }
@@ -138,8 +153,8 @@ export async function runChat(options: {
     notatki: notatkiTool, // notatki w pamięci serwera
     slownik: slownikTool, // Free Dictionary API: słownik angielski
     diagnostyka: createDiagnostykaTool({ model, toolNames: () => toolNames }),
-    zapiszProfil: zapiszProfilTool, // pamięć o użytkowniku: imię i fakty w tabeli user_profiles
-    searchKnowledge: searchKnowledgeTool, // baza wiedzy firmy: embedding pytania + match_chunks w Supabase
+    zapiszProfil: createZapiszProfilTool(options.db), // pamięć o zalogowanej osobie: imię i fakty w user_profiles
+    searchKnowledge: createSearchKnowledgeTool(options.db), // baza wiedzy zalogowanej osoby: embedding pytania + match_chunks
     // Dotychczasowe narzędzia, działają bez zmian:
     // Wyszukiwanie w internecie wykonuje OpenRouter (narzędzie serwerowe), nie nasz kod.
     // engine "native" = wyszukiwarka dostawcy modelu (np. Google dla modeli Gemini).
@@ -231,6 +246,7 @@ ${TOOL_FAILURE_INSTRUCTIONS}` }
       const last = messages[messages.length - 1];
       try {
         await saveTurn({
+          db: options.db,
           conversationId: options.conversationId,
           userMessage: last?.role === "user" ? last : undefined,
           assistantMessage: responseMessage,

@@ -1,28 +1,26 @@
 import { isConversationId, loadConversationById } from "@/lib/chat-store";
-import { getAuthUser } from "@/lib/auth";
-import { isSupabaseConfigured } from "@/lib/supabase";
+import { getAuthContext } from "@/lib/auth";
 
 function text(body: string, status: number) {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }
 
 // Jedna zapisana rozmowa z wiadomościami w kolejności (czat otwiera ją po kliknięciu w historii).
-// Rozmowa, której jeszcze nie ma w bazie (nowa, bez wiadomości), to pusty wynik, a nie błąd.
+// Rozmowa, której nie ma albo która należy do kogoś innego (RLS jej nie pokazuje), daje 404 „Nie znaleziono”
+// i żadnych danych. Czat sam wie, które identyfikatory założył jako nowe (lib/new-conversations.ts).
 export async function GET(_req: Request, ctx: RouteContext<"/api/conversations/[id]">) {
   // Sesja jest sprawdzana PRZED wszystkim innym, w tym przed odczytem parametrów i dotknięciem bazy.
-  if (!(await getAuthUser())) {
+  const auth = await getAuthContext();
+  if (!auth) {
     return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   }
 
   const { id } = await ctx.params;
   if (!isConversationId(id)) return text("Nieprawidłowy identyfikator rozmowy.", 400);
 
-  if (!isSupabaseConfigured()) {
-    return Response.json({ enabled: false, conversation: null, messages: [] }, { headers: { "Cache-Control": "no-store" } });
-  }
-
   try {
-    const { conversation, messages } = await loadConversationById(id);
+    const { conversation, messages } = await loadConversationById(auth.db, id);
+    if (!conversation) return text("Nie znaleziono.", 404);
     return Response.json({ enabled: true, conversation, messages }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Błąd odczytu rozmowy:", error);

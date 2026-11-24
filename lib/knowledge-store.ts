@@ -8,10 +8,12 @@ import {
   validateDocument,
   type SplitMode,
 } from "@/lib/knowledge-content";
-import { getSupabase } from "@/lib/supabase";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
-// Baza wiedzy w Supabase (tylko serwer): tabele documents (id, created_at, title, content) i
-// chunks (id, created_at, document_id, chunk_index, content, embedding).
+// Baza wiedzy w Supabase (tylko serwer): tabele documents (id, created_at, title, content, user_id) i
+// chunks (id, created_at, document_id, chunk_index, content, embedding, user_id).
+// Każda funkcja dostaje klienta zalogowanej osoby (klucz publishable + sesja), więc RLS pokazuje i pozwala zmieniać
+// tylko jej dokumenty. Kolumnę user_id wypełnia baza (domyślnie auth.uid()); kod nigdy jej nie wysyła.
 //
 // Tytuł dokumentu jest nazwą źródła, a data dodania jego wersją. Dodanie dokumentu o tym samym tytule ZASTĘPUJE
 // poprzednią wersję (po potwierdzeniu): stare fragmenty znikają, zostają tylko nowe.
@@ -58,7 +60,7 @@ export type AddDocumentResult =
 
 export type DocumentSummary = { id: string | number; title: string; createdAt: string; chunkCount: number };
 
-type Db = NonNullable<ReturnType<typeof getSupabase>>;
+type Db = SupabaseClient;
 type Id = string | number;
 type Pending = { id: Id; content: string; document_id: Id };
 type SameTitle = { id: Id; createdAt: string; chunkCount: number };
@@ -108,9 +110,7 @@ async function findSameTitle(db: Db, title: string): Promise<SameTitle[]> {
 }
 
 // Lista dokumentów w bazie wiedzy (najnowsze na górze): tytuł = nazwa źródła, data dodania = wersja.
-export async function listDocuments(): Promise<DocumentSummary[]> {
-  const db = getSupabase();
-  if (!db) return [];
+export async function listDocuments(db: Db): Promise<DocumentSummary[]> {
   return (await loadDocumentRows(db)).map((row) => ({
     id: row.id,
     title: row.title?.trim() || "Dokument bez tytułu",
@@ -122,13 +122,11 @@ export async function listDocuments(): Promise<DocumentSummary[]> {
 export type DeleteResult = { ok: true } | { ok: false; status: 404 | 502 | 503; error: string };
 
 // Usuwa dokument razem z fragmentami. Rzuca tylko przy błędzie odczytu; wynik niesie komunikat po polsku.
-export async function deleteDocument(id: Id): Promise<DeleteResult> {
-  const db = getSupabase();
-  if (!db) return { ok: false, status: 503, error: "Baza wiedzy jest wyłączona (brak konfiguracji bazy danych)." };
+export async function deleteDocument(db: Db, id: Id): Promise<DeleteResult> {
   try {
     const found = await db.from("documents").select("id").eq("id", id).limit(1);
     if (found.error) throw found.error;
-    if (!found.data || found.data.length === 0) return { ok: false, status: 404, error: "Nie ma takiego dokumentu (mógł już zostać usunięty)." };
+    if (!found.data || found.data.length === 0) return { ok: false, status: 404, error: "Nie znaleziono." };
     if (!(await removeDocument(db, id))) throw new Error("usuwanie dokumentu nie powiodło się");
     return { ok: true };
   } catch (error) {
@@ -162,6 +160,7 @@ async function embedInBatches(texts: string[]): Promise<number[][]> {
 // `replace`: użytkownik potwierdził zastąpienie poprzedniej wersji (dokumentu o tym samym tytule).
 // `onStage`: wołane przy przejściu do kolejnego etapu (strona /upload pokazuje je na żywo).
 export async function addDocument(
+  db: Db,
   input: { title: string; content: string; replace?: boolean; split?: SplitMode },
   onStage?: (info: StageInfo) => void,
 ): Promise<AddDocumentResult> {
@@ -182,15 +181,6 @@ export async function addDocument(
   }
   onStage?.({ stage: "split", chunks: chunks.length });
 
-  const db = getSupabase();
-  if (!db) {
-    return fail(
-      503,
-      STAGE.prepare,
-      "Baza wiedzy jest wyłączona (brak konfiguracji bazy danych).",
-      "Uzupełnij SUPABASE_URL i SUPABASE_SECRET_KEY w pliku .env.local (i na Vercel) i uruchom serwer ponownie.",
-    );
-  }
   const configProblem = embeddingConfigProblem();
   if (configProblem) return fail(503, STAGE.embed, `${configProblem.message} Dokument nie został zapisany.`, configProblem.hint);
 

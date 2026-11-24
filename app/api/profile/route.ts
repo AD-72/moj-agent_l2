@@ -1,7 +1,6 @@
 import { profilePatchSchema } from "@/lib/profile-request";
 import { clearProfile, editProfile, loadProfile } from "@/lib/profile-store";
-import { getAuthUser } from "@/lib/auth";
-import { isSupabaseConfigured } from "@/lib/supabase";
+import { getAuthContext } from "@/lib/auth";
 
 function text(body: string, status: number) {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -14,10 +13,10 @@ const DB_ERROR = "Nie udało się połączyć z bazą. Spróbuj ponownie za chwi
 // Profil użytkownika (strona /profile i powitanie w czacie): imię i preferencje z tabeli user_profiles.
 // Każda metoda najpierw sprawdza sesję, zanim dotknie bazy.
 export async function GET() {
-  if (!(await getAuthUser())) return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
-  if (!isSupabaseConfigured()) return Response.json({ enabled: false, profile: EMPTY }, { headers: noStore });
+  const auth = await getAuthContext();
+  if (!auth) return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   try {
-    return Response.json({ enabled: true, profile: (await loadProfile()) ?? EMPTY }, { headers: noStore });
+    return Response.json({ enabled: true, profile: (await loadProfile(auth.db)) ?? EMPTY }, { headers: noStore });
   } catch (error) {
     console.error("Błąd odczytu profilu:", error);
     return text(DB_ERROR, 502);
@@ -26,7 +25,8 @@ export async function GET() {
 
 // Poprawienie albo usunięcie pojedynczych pozycji (imienia lub faktów). Zmiany trafiają do tego samego wiersza.
 export async function PATCH(req: Request) {
-  if (!(await getAuthUser())) return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
+  const auth = await getAuthContext();
+  if (!auth) return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
 
   let raw: unknown;
   try {
@@ -37,9 +37,8 @@ export async function PATCH(req: Request) {
   const parsed = profilePatchSchema.safeParse(raw);
   if (!parsed.success) return text("Nieprawidłowe żądanie: podaj imie (tekst albo null) i/lub fakty (nazwa → wartość albo null).", 400);
 
-  if (!isSupabaseConfigured()) return text("Zapis profilu jest wyłączony (brak konfiguracji bazy).", 503);
   try {
-    const result = await editProfile({ name: parsed.data.imie, facts: parsed.data.fakty });
+    const result = await editProfile(auth.db, { name: parsed.data.imie, facts: parsed.data.fakty });
     if (!result.ok) return text(result.error, 400);
     return Response.json({ ok: true, profile: result.profile }, { headers: noStore });
   } catch (error) {
@@ -50,10 +49,10 @@ export async function PATCH(req: Request) {
 
 // Wyczyszczenie całego profilu.
 export async function DELETE() {
-  if (!(await getAuthUser())) return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
-  if (!isSupabaseConfigured()) return text("Zapis profilu jest wyłączony (brak konfiguracji bazy).", 503);
+  const auth = await getAuthContext();
+  if (!auth) return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   try {
-    await clearProfile();
+    await clearProfile(auth.db);
     return Response.json({ ok: true, profile: EMPTY }, { headers: noStore });
   } catch (error) {
     console.error("Błąd czyszczenia profilu:", error);

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AccountBar from "../account";
+import { markNewConversation } from "@/lib/new-conversations";
 import { useEffect, useState } from "react";
 import pageStyles from "../page.module.css";
 import ThemeToggle from "../theme-toggle";
@@ -45,7 +46,9 @@ export default function History({ email }: { email: string }) {
 
   // „Nowa rozmowa”: czat otwiera się pusty z nowym identyfikatorem; rozmowa powstaje przy pierwszej wiadomości.
   function handleNewConversation() {
-    router.push(`/?c=${crypto.randomUUID()}`);
+    const id = crypto.randomUUID();
+    markNewConversation(id);
+    router.push(`/?c=${id}`);
   }
 
 

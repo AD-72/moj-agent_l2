@@ -12,6 +12,7 @@ import { IMAGE_PROMPT_SUGGESTIONS } from "@/lib/image-suggestions";
 import { collectKnowledgeSources, similarityPercent } from "@/lib/knowledge-sources";
 import { IMAGE_TOOL_NAME } from "@/lib/image-tool-name";
 import { modelSourceLabel, type ModelSource } from "@/lib/model-source";
+import { isOwnNewConversation, markNewConversation } from "@/lib/new-conversations";
 import { viewImageToolPart } from "@/lib/image-tool-ui";
 import { isAllowedImageType, validateImageFile } from "@/lib/image-validation";
 import { MAX_IMAGE_PROMPT_LENGTH } from "@/lib/request-guard";
@@ -75,6 +76,8 @@ export default function Chat({ conversationId: initialConversationId }: { conver
   // pierwsza wymiana wiadomości tworzy rozmowę w bazie. Ref, bo transport czyta go w chwili wysyłania.
   const conversationId = useRef("");
   const [memory, setMemory] = useState<Memory>("loading");
+  // Adres z cudzym, zmyślonym albo usuniętym identyfikatorem rozmowy: pokazujemy „Nie znaleziono” bez żadnych danych.
+  const [notFound, setNotFound] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const messageInput = useRef<HTMLInputElement>(null);
   // Blokada natychmiastowa: stan Reacta odświeża się z opóźnieniem, a podwójne kliknięcie
@@ -143,10 +146,19 @@ export default function Chat({ conversationId: initialConversationId }: { conver
           router.refresh(); // sesja wygasła: serwer pokaże ekran hasła
           return;
         }
-        if (!res.ok) throw new Error(String(res.status));
-        const data = (await res.json()) as { enabled: boolean; conversation: { id: string } | null; messages: ChatMessage[] };
+        if (res.status === 404 && initialConversationId && !isOwnNewConversation(initialConversationId)) {
+          setNotFound(true);
+          return;
+        }
+        // Własna nowa rozmowa, której nie ma jeszcze w bazie, też daje 404: to pusty czat, a nie błąd.
+        const isEmpty = res.status === 404;
+        if (!res.ok && !isEmpty) throw new Error(String(res.status));
+        const data = isEmpty
+          ? { enabled: true, conversation: null, messages: [] as ChatMessage[] }
+          : ((await res.json()) as { enabled: boolean; conversation: { id: string } | null; messages: ChatMessage[] });
         // Rozmowa, której nie ma jeszcze w bazie (nowa), zachowuje identyfikator z adresu.
         const id = data.conversation?.id ?? initialConversationId ?? crypto.randomUUID();
+        if (!data.conversation) markNewConversation(id);
         conversationId.current = id;
         window.history.replaceState(null, "", `/?c=${id}`);
         if (data.messages.length > 0) setMessages(data.messages);
@@ -172,6 +184,7 @@ export default function Chat({ conversationId: initialConversationId }: { conver
     if (busy || imageBusy || generating.current) return;
     setMessages([]);
     const id = crypto.randomUUID();
+    markNewConversation(id);
     conversationId.current = id;
     window.history.replaceState(null, "", `/?c=${id}`); // F5 zostaje przy nowej rozmowie, a nie wraca do starej
     // Nowa rozmowa zaczyna się powitaniem (o ile użytkownik nie zdążył już nic napisać).
@@ -300,6 +313,17 @@ export default function Chat({ conversationId: initialConversationId }: { conver
     setInput(prompt);
     setImageError(null);
     messageInput.current?.focus();
+  }
+
+  if (notFound) {
+    return (
+      <div role="alert">
+        <p className={styles.error}>Nie znaleziono. Taka rozmowa nie istnieje albo nie należy do Ciebie.</p>
+        <p>
+          <a href="/">Wróć do czatu</a>
+        </p>
+      </div>
+    );
   }
 
   return (

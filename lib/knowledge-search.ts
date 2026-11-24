@@ -1,10 +1,11 @@
 import "server-only";
 import { EmbeddingError, embedTexts, toVectorLiteral } from "@/lib/embeddings";
-import { getSupabase } from "@/lib/supabase";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 // Wyszukiwanie w bazie wiedzy (tylko serwer): embedding pytania tym samym modelem, który służy do zapisu fragmentów
 // (OPENROUTER_EMBEDDING_MODEL), a potem funkcja match_chunks w Supabase (podobieństwo kosinusowe po pgvector).
-// match_chunks(query_embedding, match_count) zwraca: id, document_id, title, content, similarity.
+// match_chunks(query_embedding, match_count) zwraca: id, document_id, title, content, similarity, ale tylko fragmenty
+// zalogowanej osoby: wołamy ją klientem tej osoby (klucz publishable + sesja), więc RLS i funkcja pilnują właściciela.
 
 export const SEARCH_RESULT_COUNT = 3;
 export const MAX_QUESTION_LENGTH = 500;
@@ -16,15 +17,12 @@ export type SearchResult = { ok: true; wyniki: KnowledgeHit[] } | { ok: false; b
 type MatchRow = { title?: unknown; content?: unknown; similarity?: unknown };
 
 // 3 najlepiej pasujące fragmenty dla pytania (najpodobniejszy pierwszy). Nie rzuca błędów: zwraca komunikat po polsku.
-export async function searchKnowledge(question: string): Promise<SearchResult> {
+export async function searchKnowledge(db: SupabaseClient, question: string): Promise<SearchResult> {
   const text = question.replace(/\s+/g, " ").trim();
   if (text === "") return { ok: false, blad: "Pytanie jest puste. Podaj, czego szukać w bazie wiedzy." };
   if (text.length > MAX_QUESTION_LENGTH) {
     return { ok: false, blad: `Pytanie jest za długie (maksymalnie ${MAX_QUESTION_LENGTH} znaków). Skróć je.` };
   }
-
-  const db = getSupabase();
-  if (!db) return { ok: false, blad: "Baza wiedzy jest wyłączona (brak konfiguracji bazy danych), więc nie można jej przeszukać." };
 
   try {
     const [vector] = await embedTexts([text]);

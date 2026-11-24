@@ -2,8 +2,7 @@ import { z } from "zod";
 import { MAX_CONTENT_LENGTH, MAX_TITLE_LENGTH, validateDocument } from "@/lib/knowledge-content";
 import { addDocument, listDocuments } from "@/lib/knowledge-store";
 import type { ImportEvent } from "@/lib/knowledge-types";
-import { getAuthUser } from "@/lib/auth";
-import { isSupabaseConfigured } from "@/lib/supabase";
+import { getAuthContext } from "@/lib/auth";
 
 function text(body: string, status: number) {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -30,12 +29,12 @@ const noStore = { "Cache-Control": "no-store" };
 // Lista dokumentów w bazie wiedzy: tytuł (nazwa źródła), data dodania (wersja) i liczba fragmentów.
 export async function GET() {
   // Sesja jest sprawdzana PRZED wszystkim innym, w tym przed dotknięciem bazy.
-  if (!(await getAuthUser())) {
+  const auth = await getAuthContext();
+  if (!auth) {
     return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   }
-  if (!isSupabaseConfigured()) return Response.json({ enabled: false, documents: [] }, { headers: noStore });
   try {
-    return Response.json({ enabled: true, documents: await listDocuments() }, { headers: noStore });
+    return Response.json({ enabled: true, documents: await listDocuments(auth.db) }, { headers: noStore });
   } catch (error) {
     console.error("Błąd odczytu listy dokumentów:", error);
     return text("Nie udało się wczytać listy dokumentów. Spróbuj ponownie za chwilę.", 502);
@@ -47,7 +46,8 @@ export async function GET() {
 // albo błąd z etapem i podpowiedzią (error). Przy każdym imporcie uzupełniane są też embeddingi starszych fragmentów.
 export async function POST(req: Request) {
   // Sesja jest sprawdzana PRZED wszystkim innym, w tym przed odczytem treści i dotknięciem bazy.
-  if (!(await getAuthUser())) {
+  const auth = await getAuthContext();
+  if (!auth) {
     return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   }
 
@@ -78,6 +78,7 @@ export async function POST(req: Request) {
       };
       try {
         const result = await addDocument(
+          auth.db,
           {
             title: parsed.data.tytul,
             content: parsed.data.tresc,

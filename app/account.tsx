@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { forgetNewConversations } from "@/lib/new-conversations";
 import { createClient } from "@/lib/supabase/client";
 import styles from "./page.module.css";
 
@@ -24,6 +25,7 @@ export default function AccountBar({ email }: { email: string }) {
     // Wylogowanie w innej karcie albo wygaśnięcie sesji: też wychodzimy z tej strony.
     const { data } = createClient().auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") {
+        forgetNewConversations();
         hidePage();
         window.location.replace("/login");
       }
@@ -36,6 +38,7 @@ export default function AccountBar({ email }: { email: string }) {
 
   async function handleLogout() {
     setLeaving(true);
+    forgetNewConversations();
     hidePage();
     try {
       await createClient().auth.signOut();

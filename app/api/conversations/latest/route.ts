@@ -1,6 +1,5 @@
 import { loadLatestConversation } from "@/lib/chat-store";
-import { getAuthUser } from "@/lib/auth";
-import { isSupabaseConfigured } from "@/lib/supabase";
+import { getAuthContext } from "@/lib/auth";
 
 function text(body: string, status: number) {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -10,17 +9,13 @@ function text(body: string, status: number) {
 // GET czyta ciasteczko sesji, więc działa przy każdym żądaniu, a nie podczas budowania strony.
 export async function GET() {
   // Sesja jest sprawdzana PRZED wszystkim innym, w tym przed dotknięciem bazy.
-  if (!(await getAuthUser())) {
+  const auth = await getAuthContext();
+  if (!auth) {
     return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   }
 
-  // Bez konfiguracji bazy czat działa jak dotąd, tylko bez pamięci.
-  if (!isSupabaseConfigured()) {
-    return Response.json({ enabled: false, conversation: null, messages: [] }, { headers: { "Cache-Control": "no-store" } });
-  }
-
   try {
-    const { conversation, messages } = await loadLatestConversation();
+    const { conversation, messages } = await loadLatestConversation(auth.db);
     return Response.json({ enabled: true, conversation, messages }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Błąd odczytu rozmowy:", error);

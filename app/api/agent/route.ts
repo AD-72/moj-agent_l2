@@ -1,7 +1,7 @@
 import { analysisFail, runAnalysis } from "@/lib/agent-analyze";
 import { runChat } from "@/lib/agent-chat";
 import { agentRequestSchema } from "@/lib/request-guard";
-import { getAuthUser } from "@/lib/auth";
+import { getAuthContext } from "@/lib/auth";
 
 function text(body: string, status: number) {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -14,7 +14,9 @@ export const maxDuration = 90;
 // Ten plik działa tylko na serwerze: klucz nigdy nie trafia do przeglądarki.
 export async function POST(req: Request) {
   // Sesja jest sprawdzana PRZED wszystkim innym, w tym przed odczytem treści i wywołaniem modelu.
-  if (!(await getAuthUser())) {
+  // Tożsamość pochodzi wyłącznie z zweryfikowanej sesji na serwerze; nic z treści żądania ani od modelu.
+  const auth = await getAuthContext();
+  if (!auth) {
     return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   }
 
@@ -50,5 +52,6 @@ export async function POST(req: Request) {
     model,
     signal: req.signal,
     conversationId: request.conversationId,
+    db: auth.db,
   });
 }

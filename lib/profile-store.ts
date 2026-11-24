@@ -11,11 +11,12 @@ import {
   type Profile,
   type ProfilePreferences,
 } from "@/lib/profile-content";
-import { getSupabase } from "@/lib/supabase";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 // Pamięć o użytkowniku w tabeli user_profiles (name: text, preferences: jsonb). Tylko serwer.
-// Aplikacja ma jednego właściciela, więc profil to JEDEN wiersz: zapis go aktualizuje, a nie tworzy kolejnych
-// (dodatkowo baza pilnuje tego unikalnym indeksem, patrz skrypt SQL).
+// Każda osoba ma własny profil: JEDEN wiersz na użytkownika (baza pilnuje tego unikalnym user_id).
+// Funkcje dostają klienta zalogowanej osoby (klucz publishable + sesja), więc RLS pokazuje tylko jej wiersz.
+// Kolumnę user_id wypełnia baza (domyślnie auth.uid()); kod nigdy jej nie przyjmuje ani nie wysyła.
 
 type Row = { id: number | string; name: string | null; preferences: unknown };
 
@@ -23,9 +24,7 @@ function asPreferences(value: unknown): ProfilePreferences {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as ProfilePreferences) : {};
 }
 
-async function loadRow(): Promise<Row | null> {
-  const db = getSupabase();
-  if (!db) return null;
+async function loadRow(db: SupabaseClient): Promise<Row | null> {
   // Gdyby wierszy było więcej (nie powinno), bierzemy najstarszy.
   const found = await db
     .from("user_profiles")
@@ -37,8 +36,8 @@ async function loadRow(): Promise<Row | null> {
 }
 
 // Profil do dołączenia do instrukcji agenta. Rzuca błąd przy awarii bazy.
-export async function loadProfile(): Promise<Profile | null> {
-  const row = await loadRow();
+export async function loadProfile(db: SupabaseClient): Promise<Profile | null> {
+  const row = await loadRow(db);
   return row ? { name: row.name, preferences: asPreferences(row.preferences) } : null;
 }
 
@@ -55,10 +54,10 @@ export type RememberResult =
 
 // Zapamiętuje imię i fakty o użytkowniku. Imię trafia do kolumny name, fakty do preferences (pary nazwa–wartość).
 // Nowy fakt NIE kasuje starych: preferences są scalane z tym, co już zapisano. Rzuca błąd przy awarii bazy.
-export async function rememberAboutUser(input: { name?: string; facts?: FactInput[] }): Promise<RememberResult> {
-  const db = getSupabase();
-  if (!db) return { ok: false, blad: "Pamięć o użytkowniku jest wyłączona (brak konfiguracji bazy danych)." };
-
+export async function rememberAboutUser(
+  db: SupabaseClient,
+  input: { name?: string; facts?: FactInput[] },
+): Promise<RememberResult> {
   // Imię ma jedno miejsce (kolumna name): fakt o nazwie „imie”, „name” itp. trafia tam, a nie do preferences,
   // żeby nie powstała druga, potencjalnie sprzeczna wersja imienia.
   const allFacts = input.facts ?? [];
@@ -77,7 +76,7 @@ export async function rememberAboutUser(input: { name?: string; facts?: FactInpu
     };
   }
 
-  const existing = await loadRow();
+  const existing = await loadRow(db);
   const merge = mergePreferences(asPreferences(existing?.preferences), prepared.accepted);
   rejected.push(...merge.rejected);
 
@@ -91,7 +90,7 @@ export async function rememberAboutUser(input: { name?: string; facts?: FactInpu
     const inserted = await db.from("user_profiles").insert(values);
     if (inserted.error) {
       // Wyścig (ktoś zdążył dodać wiersz): dopisujemy do istniejącego zamiast tworzyć drugi.
-      const retry = await loadRow();
+      const retry = await loadRow(db);
       if (!retry) throw inserted.error;
       const merged = mergePreferences(asPreferences(retry.preferences), prepared.accepted).merged;
       const updated = await db
@@ -127,11 +126,8 @@ export type EditResult = { ok: true; profile: Profile } | { ok: false; error: st
 // Ręczna zmiana profilu ze strony /profile: poprawianie i usuwanie pojedynczych pozycji (także imienia).
 // Zmiany trafiają do TEGO SAMEGO wiersza. Żadna zmiana nie jest stosowana, jeśli którakolwiek jest niepoprawna.
 // Rzuca błąd przy awarii bazy.
-export async function editProfile(edit: ProfileEdit): Promise<EditResult> {
-  const db = getSupabase();
-  if (!db) return { ok: false, error: "Pamięć o użytkowniku jest wyłączona (brak konfiguracji bazy danych)." };
-
-  const existing = await loadRow();
+export async function editProfile(db: SupabaseClient, edit: ProfileEdit): Promise<EditResult> {
+  const existing = await loadRow(db);
   const preferences: ProfilePreferences = { ...asPreferences(existing?.preferences) };
   let name: string | null = existing?.name ?? null;
   const problems: string[] = [];
@@ -186,11 +182,9 @@ export async function editProfile(edit: ProfileEdit): Promise<EditResult> {
   return { ok: true, profile: { name, preferences } };
 }
 
-// Czyści cały profil: usuwa jedyny wiersz (kolejny zapis utworzy go na nowo). Rzuca błąd przy awarii bazy.
-export async function clearProfile(): Promise<boolean> {
-  const db = getSupabase();
-  if (!db) return false;
-  const existing = await loadRow();
+// Czyści cały profil zalogowanej osoby: usuwa jej jedyny wiersz (kolejny zapis utworzy go na nowo). Rzuca błąd przy awarii bazy.
+export async function clearProfile(db: SupabaseClient): Promise<boolean> {
+  const existing = await loadRow(db);
   if (!existing) return true;
   const removed = await db.from("user_profiles").delete().eq("id", existing.id);
   if (removed.error) throw removed.error;
