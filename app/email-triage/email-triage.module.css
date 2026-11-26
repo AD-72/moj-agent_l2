@@ -1,0 +1,163 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+.hint {
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+.bigText {
+  width: 100%;
+  min-height: 16rem;
+  font-family: inherit;
+}
+
+.formRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.counter {
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.35));
+  border-radius: 0.9rem;
+  background: var(--surface, transparent);
+}
+
+.cardError {
+  border-color: #b3261e;
+}
+
+.cardHead {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.number {
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.subject {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.sender {
+  margin: 0;
+  font-size: 0.9rem;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.badge {
+  padding: 0.2rem 0.65rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.85rem;
+}
+
+.badge[data-priority="wysoki"] {
+  border-color: #b3261e;
+  color: #b3261e;
+  font-weight: 700;
+}
+
+.badge[data-priority="średni"] {
+  border-color: #9a6700;
+  color: #9a6700;
+}
+
+.badge[data-priority="niski"] {
+  opacity: 0.8;
+}
+
+.reason {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.draftBox {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.7rem;
+  background: rgba(127, 127, 127, 0.12);
+}
+
+.draftLabel {
+  margin: 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.draft {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+.summary {
+  margin: 1.25rem 0 0;
+  font-size: 1rem;
+}
+
+.source {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.sourceNote {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.placeholder {
+  padding: 0 0.25rem;
+  border-radius: 0.3rem;
+  background: #ffd54a;
+  color: #3b2a00;
+  font-weight: 700;
+}

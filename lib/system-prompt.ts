@@ -3,8 +3,16 @@ import { MAX_AGENT_STEPS, MAX_TASK_MS, MAX_TOOL_CALLS } from "@/lib/agent-limits
 // Instrukcja systemowa Pracowni z Oknem na Świat. Używana tylko na serwerze
 // (lib/agent-chat.ts, lib/agent-analyze.ts, wołane z app/api/agent/route.ts) i przekazywana jako `instructions`,
 // nigdy jako wiadomość użytkownika.
-const COMPANY_ROLE = `Jesteś pracownikiem biura Pracowni z Oknem na Świat. Pisz po polsku, krótko i uprzejmie.
+export const COMPANY_ROLE = `Jesteś pracownikiem biura Pracowni z Oknem na Świat. Pisz po polsku, krótko i uprzejmie.
 Pomagasz przygotowywać szkice odpowiedzi na wiadomości klientów.`;
+
+// Zdania ze szkiców z przykładów czatu: wzór stylu (krótko, uprzejmie, pierwsza osoba, jedno pytanie doprecyzowujące).
+// Korzysta z nich czat (poniżej) i sortowanie maili (lib/email-triage.ts), żeby szkice miały ten sam styl.
+export const DRAFT_STYLE_EXAMPLES = [
+  "Dziękuję za wiadomość. Czy chodzi o 10 spotkań po 60 czy po 90 minut?",
+  "Dziękuję za wiadomość. Czy chodzi o spotkania indywidualne czy grupowe?",
+  "Napisz proszę, jaki komunikat pojawia się podczas logowania.",
+] as const;
 
 // Fakty o firmie na stałe w instrukcji dostaje tylko tryb analizy wiadomości (bez narzędzi). Czat korzysta
 // z bazy wiedzy (narzędzie searchKnowledge), więc tych faktów NIE dostaje: odpowiada wyłącznie z fragmentów dokumentów.
@@ -100,19 +108,19 @@ Przykłady (zachowaj ten format odpowiedzi: Kategoria, Szkic, Do sprawdzenia):
 Przykład 1
 Klient: Proszę o ofertę dla pakietu 10 spotkań.
 Kategoria: sales
-Szkic: Dziękuję za wiadomość. Czy chodzi o 10 spotkań po 60 czy po 90 minut?
+Szkic: ${DRAFT_STYLE_EXAMPLES[0]}
 Do sprawdzenia: zakres i wycena oferty dla pakietu 10 zajęć; needs_review = true.
 
 Przykład 2
 Klient: Proszę o ofertę dla 2 osób.
 Kategoria: sales
-Szkic: Dziękuję za wiadomość. Czy chodzi o spotkania indywidualne czy grupowe?
+Szkic: ${DRAFT_STYLE_EXAMPLES[1]}
 Do sprawdzenia: zakres i wycena oferty dla 2 osób; needs_review = true.
 
 Przykład 3
 Klient: Nie mogę się zalogować.
 Kategoria: support
-Szkic: Napisz proszę, jaki komunikat pojawia się podczas logowania.
+Szkic: ${DRAFT_STYLE_EXAMPLES[2]}
 Do sprawdzenia: przyczyna problemu z logowaniem; needs_review = true.`;
 
 // Dodawana do instrukcji w kroku, który następuje po błędzie narzędzia (narzędzia są wtedy wyłączone).
