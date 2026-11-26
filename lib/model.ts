@@ -1,3 +1,5 @@
+import type { createOpenRouter } from "@openrouter/ai-sdk-provider";
+
 // Nazwy modeli używanych przez aplikację. Wartości pochodzą ze zmiennych środowiskowych (.env.local i Vercel),
 // a nie z kodu, więc model można zmienić bez zmiany aplikacji.
 
@@ -19,3 +21,10 @@ export function getEmbeddingModelName(): string | undefined {
 
 // Długość wektora, na którą przygotowana jest baza (vector(1536)). Embedding o innej długości nie pasuje do kolumny.
 export const EMBEDDING_DIMENSIONS = 1536;
+
+// Wyszukiwanie w internecie (narzędzie serwerowe OpenRouter, silnik „native”): jedno miejsce konfiguracji dla czatu
+// i misji. Silnik „native” działa tylko z modelami, które mają własną wyszukiwarkę (np. Gemini). Wyniki wracają jako
+// źródła (adresy stron) w odpowiedzi modelu.
+export function createWebSearchTool(openrouter: ReturnType<typeof createOpenRouter>, maxResults = 3) {
+  return openrouter.tools.webSearch({ maxResults, engine: "native" });
+}

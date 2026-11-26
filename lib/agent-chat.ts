@@ -15,6 +15,7 @@ import {
 import { formatProfileForInstructions } from "@/lib/profile-content";
 import { loadProfile } from "@/lib/profile-store";
 import { createGenerujObrazTool } from "@/lib/image-tool";
+import { createWebSearchTool } from "@/lib/model";
 import { findForbiddenChatContent } from "@/lib/request-guard";
 import { CHAT_INSTRUCTIONS, TOOL_FAILURE_INSTRUCTIONS } from "@/lib/system-prompt";
 import { failure } from "@/lib/tools/common";
@@ -170,7 +171,7 @@ export async function runChat(options: {
     // Dotychczasowe narzędzia, działają bez zmian:
     // Wyszukiwanie w internecie wykonuje OpenRouter (narzędzie serwerowe), nie nasz kod.
     // engine "native" = wyszukiwarka dostawcy modelu (np. Google dla modeli Gemini).
-    webSearch: openrouter.tools.webSearch({ maxResults: 3, engine: "native" }),
+    webSearch: createWebSearchTool(openrouter),
     // Obraz trafia do przeglądarki, a do modelu wraca tylko tekst "obraz wygenerowany".
     generujObraz: createGenerujObrazTool(apiKey),
   };

@@ -1,0 +1,308 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) 1fr;
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+}
+
+@media (max-width: 40rem) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.missionList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.missionItem,
+.missionActive {
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.4));
+  border-radius: 0.8rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.missionActive {
+  border-color: var(--accent, #9a4a1f);
+  background: var(--accent, #9a4a1f);
+  color: #fff;
+}
+
+.missionItem:disabled,
+.missionActive:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.missionName {
+  font-weight: 700;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.missionTitle {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.description {
+  margin: 0;
+  opacity: 0.85;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.counter {
+  align-self: flex-end;
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.formRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.working {
+  font-size: 0.95rem;
+  opacity: 0.85;
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.4));
+  border-radius: 0.9rem;
+}
+
+.resultTitle {
+  margin: 0;
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+
+.notice {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.6rem;
+  background: #ffd54a;
+  color: #3b2a00;
+  font-weight: 600;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.paragraph {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.list {
+  margin: 0;
+  padding-left: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  margin: 0;
+  font-style: italic;
+  opacity: 0.8;
+}
+
+.note {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.table th,
+.table td {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.4));
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.table thead th {
+  background: rgba(127, 127, 127, 0.15);
+}
+
+.table tbody th {
+  font-weight: 700;
+  background: rgba(127, 127, 127, 0.08);
+}
+
+.noData {
+  font-style: italic;
+  opacity: 0.7;
+}
+
+.timestamp {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.resultActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.cacheNote {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.6rem;
+  background: rgba(127, 127, 127, 0.15);
+  font-size: 0.9rem;
+}
+
+.bigText {
+  width: 100%;
+  min-height: 12rem;
+  font-family: inherit;
+}
+
+.details {
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.4));
+  border-radius: 0.7rem;
+  padding: 0.5rem 0.8rem;
+}
+
+.details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.detailsList {
+  margin: 0.6rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.detailsList dt {
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.detailsList dd {
+  margin: 0;
+}
+
+.emptyHint {
+  font-size: 0.9rem;
+  font-style: italic;
+  opacity: 0.85;
+}
+
+.runs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border, rgba(127, 127, 127, 0.4));
+}
+
+.runsTitle {
+  margin: 0;
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.runsList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.runItem {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.75rem;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.4));
+  border-radius: 0.7rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.runItem:hover:not(:disabled) {
+  background: rgba(127, 127, 127, 0.12);
+}
+
+.runItem:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.runDate {
+  font-weight: 700;
+}
+
+.runPreview {
+  opacity: 0.85;
+  overflow-wrap: anywhere;
+}

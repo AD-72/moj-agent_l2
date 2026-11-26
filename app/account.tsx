@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { AccountInfo } from "@/lib/account-types";
+import { forgetMissionResults } from "@/lib/mission-cache";
 import { forgetNewConversations } from "@/lib/new-conversations";
 import { createClient } from "@/lib/supabase/client";
 import styles from "./page.module.css";
@@ -32,6 +33,7 @@ export default function AccountBar({ account }: { account: AccountInfo }) {
     const { data } = createClient().auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") {
         forgetNewConversations();
+        forgetMissionResults();
         hidePage();
         window.location.replace("/login");
       }
@@ -45,6 +47,7 @@ export default function AccountBar({ account }: { account: AccountInfo }) {
   async function handleLogout() {
     setLeaving(true);
     forgetNewConversations();
+    forgetMissionResults();
     hidePage();
     try {
       await createClient().auth.signOut({ scope: "local" }); // kończy tylko tę sesję, nie logowania na innych urządzeniach

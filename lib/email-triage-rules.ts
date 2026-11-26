@@ -1,19 +1,13 @@
 // Reguły treści wyniku sortowania maili, sprawdzane na serwerze po schemacie (bez importów serwerowych, żeby dało się
 // je testować osobno). Używa ich lib/email-triage.ts.
 import { PLACEHOLDER_PATTERN, SIGNATURE, type TriageResult } from "./email-triage-shared";
+import { sentenceCount } from "./text-sentences";
 
 // --- Reguły treści ---
 
 // Znacznik [DO UZUPEŁNIENIA: …] nie jest zdaniem, więc przy liczeniu zdań i sprawdzaniu liczb zastępujemy go krótkim słowem.
 const PLACEHOLDER_ALL = new RegExp(PLACEHOLDER_PATTERN.source, "gu");
 const withoutPlaceholders = (text: string, replacement = "") => text.replace(PLACEHOLDER_ALL, replacement);
-
-function sentenceCount(text: string): number {
-  return text
-    .split(/(?<=[.!?…])\s+(?=[A-ZĄĆĘŁŃÓŚŹŻ„"(])/u)
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0).length;
-}
 
 // Odcina zwrot grzecznościowy i podpis z końca szkicu. Zwraca treść i informację, czy podpis był.
 function splitSignature(draft: string): { body: string; hasSignature: boolean } {

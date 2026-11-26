@@ -114,6 +114,36 @@ const UNSUPPORTED_HINT =
   "(na stronie modelu w OpenRouter szukaj tego parametru) i uruchom serwer ponownie. " +
   "Model zmieniasz Ty, aplikacja niczego nie podmienia.";
 
+// Limit wydatków klucza OpenRouter (np. dzienny): dostawca odpowiada kodem 403 z treścią „Key limit exceeded”, więc to NIE jest
+// zły klucz. Zwraca komunikat po polsku z kwotami i datą odnowienia albo null, gdy odpowiedź nie dotyczy limitu klucza.
+// Adresu zarządzania kluczem z odpowiedzi nie powtarzamy.
+export function describeKeyLimit(responseBody: unknown): string | null {
+  if (typeof responseBody !== "string") return null;
+  let error: { message?: unknown; metadata?: { limit_source?: unknown; limit_usd?: unknown; spend_usd?: unknown; resets_at?: unknown } } | undefined;
+  try {
+    error = (JSON.parse(responseBody) as { error?: typeof error }).error;
+  } catch {
+    return /key limit exceeded/i.test(responseBody) ? KEY_LIMIT_FALLBACK : null;
+  }
+  const message = typeof error?.message === "string" ? error.message : "";
+  const meta = error?.metadata;
+  if (!/key limit exceeded/i.test(message) && meta?.limit_source !== "openrouter_key_limit") return null;
+
+  const money = (value: unknown) => (typeof value === "number" ? value.toFixed(2).replace(".", ",") : null);
+  const spent = money(meta?.spend_usd);
+  const limit = money(meta?.limit_usd);
+  const usage = spent && limit ? ` (zużyto ${spent} z ${limit} USD)` : "";
+  const resets = typeof meta?.resets_at === "string" ? new Date(meta.resets_at) : null;
+  const when =
+    resets && !Number.isNaN(resets.getTime())
+      ? ` Limit odnowi się ${resets.toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Warsaw" })}.`
+      : "";
+  return `Limit wydatków klucza OpenRouter został wyczerpany${usage}.${when} Podnieś limit tego klucza w ustawieniach OpenRouter (openrouter.ai/settings/keys) albo spróbuj później.`;
+}
+
+const KEY_LIMIT_FALLBACK =
+  "Limit wydatków klucza OpenRouter został wyczerpany. Podnieś limit tego klucza w ustawieniach OpenRouter (openrouter.ai/settings/keys) albo spróbuj później.";
+
 // Zamienia błąd SDK / dostawcy na czytelny komunikat. Szczegóły idą tylko do logu serwera.
 export function classifyAnalysisError(error: unknown): AnalysisFailure {
   if (NoObjectGeneratedError.isInstance(error)) {
@@ -152,6 +182,9 @@ export function classifyAnalysisError(error: unknown): AnalysisFailure {
         message: "Dostawca odrzucił żądanie: brak środków na koncie OpenRouter. Doładuj konto lub wybierz tańszy model.",
       };
     }
+    // Limit wydatków klucza to kod 403 albo 402 z treścią o limicie: pokazujemy właściwą przyczynę zamiast „zły klucz”.
+    const keyLimit = (status === 403 || status === 402) ? describeKeyLimit(error.responseBody) : null;
+    if (keyLimit) return { code: "provider_error", status: 503, message: keyLimit };
     if (status === 401 || status === 403) {
       return {
         code: "provider_error",
