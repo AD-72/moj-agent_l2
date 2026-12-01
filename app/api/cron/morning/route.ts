@@ -17,7 +17,10 @@ export async function GET(request: Request) {
     return json({ ok: false, error: "Brak dostępu." }, 401);
   }
 
-  const result = await createBriefing("cron");
-  if (!result.ok) return json({ ok: false, error: result.error }, result.status);
-  return json({ ok: true, id: result.id, createdAt: result.createdAt, missing: result.missing, content: result.content }, 200);
+  // Vercel Cron dodaje nagłówek x-vercel-cron-schedule (wywołanie z harmonogramu = „cron”). Bez niego to wywołanie ręczne
+  // (np. npm run briefing:test albo briefing:prod z poprawnym sekretem).
+  const trigger = request.headers.has("x-vercel-cron-schedule") ? "cron" : "ręcznie";
+  const result = await createBriefing(trigger);
+  if (!result.ok) return json({ ok: false, error: result.error, savedId: result.savedId ?? null }, result.status);
+  return json({ ok: true, id: result.id, createdAt: result.createdAt, status: result.status, missing: result.missing, content: result.content }, 200);
 }
