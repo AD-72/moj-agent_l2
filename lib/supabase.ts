@@ -1,7 +1,10 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-// Jedyne miejsce, w którym aplikacja łączy się z bazą Supabase. Tylko serwer:
+// Połączenie z bazą Supabase kluczem secret (omija RLS). Używamy go WYŁĄCZNIE dla tabeli briefings: poranny briefing
+// tworzy cron albo webhook, a tam nie ma zalogowanej osoby, więc briefing jest wspólny i nie ma kolumny user_id.
+// Rozmowy, wiadomości, profile, bazę wiedzy i wykonania misji czytamy i zapisujemy klientem zalogowanej osoby (RLS,
+// lib/supabase/), a NIE tym połączeniem. Tylko serwer:
 // - klucz SUPABASE_SECRET_KEY omija zabezpieczenia wierszy (RLS), więc nigdy nie może trafić do przeglądarki,
 // - import "server-only" sprawia, że próba użycia tego pliku w komponencie klienckim kończy się błędem budowania,
 // - zmienne nie mają prefiksu NEXT_PUBLIC_, więc Next.js nie dołącza ich do kodu przeglądarki.

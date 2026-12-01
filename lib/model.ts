@@ -8,6 +8,11 @@ export function getChatModelName(): string | undefined {
   return process.env.OPENROUTER_MODEL || undefined;
 }
 
+// Model porannego briefingu: OPENROUTER_BRIEFING_MODEL, a gdy jej nie ma, model czatu (OPENROUTER_MODEL).
+export function getBriefingModelName(): string | undefined {
+  return process.env.OPENROUTER_BRIEFING_MODEL || getChatModelName();
+}
+
 // Model embeddingów (baza wiedzy, RAG): OPENROUTER_EMBEDDING_MODEL.
 // TEN SAM model służy do zapisu dokumentów (fragmentów) i do zapytań, bo wektory z różnych modeli nie są porównywalne.
 // Zmiana modelu = ponowne policzenie embeddingów wszystkich fragmentów (i zgodna długość wektora w bazie).

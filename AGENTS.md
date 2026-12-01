@@ -7,3 +7,12 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Dane i dostęp: zasady i dwa świadome wyjątki
+
+Zasada ogólna: każdy endpoint dla człowieka najpierw sprawdza sesję (`getAuthContext()`), zwraca 401 przed bazą i modelem, a dane osoby (rozmowy, wiadomości, profile, baza wiedzy, wykonania misji) czyta i zapisuje klientem zalogowanej osoby (RLS). Klucza secret (`lib/supabase.ts`) nie używamy do tych danych.
+
+Wyjątki (świadome, nie rozszerzaj ich):
+
+1. **Tabela `briefings` korzysta z klucza secret** (`getSupabase()` z `lib/supabase.ts`). Poranny briefing jest wspólny (brak kolumny `user_id`), bo harmonogram nie ma zalogowanej osoby. Tabela ma włączony RLS bez polityk, więc czyta i zapisuje ją tylko serwer. Definicja jest w `baza.sql`.
+2. **Endpointy dla automatu (cron, webhook) sprawdzają sekret zamiast zalogowanej osoby.** Wymagają nagłówka `Authorization: Bearer <sekret>` (`CRON_SECRET`, `WEBHOOK_SECRET`; sprawdza to `lib/automation-auth.ts`). Gdy zmiennej nie ma albo nagłówek się nie zgadza, zwracają 401 i niczego nie uruchamiają (ani modelu, ani bazy). Leżą pod `app/api/`, bo `proxy.ts` nie przekierowuje `/api/` na logowanie. Sekretu nie wpisujemy w adresie URL ani w kodzie.
