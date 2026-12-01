@@ -65,25 +65,35 @@ async function Gate() {
       {list.ok && list.rows.length > 0 && (
         <ol className={styles.list}>
           {list.rows.map((row) => (
-            <li key={row.id} className={styles.item}>
-              <div className={styles.itemHead}>
-                <time dateTime={row.createdAt} className={styles.date}>
-                  {formatWarsawDateTime(new Date(row.createdAt))}
-                </time>
-                <span className={styles.badges}>
-                  {row.trigger && <span className={styles.badge}>{row.trigger}</span>}
-                  {row.status && (
-                    <span className={row.status === "błąd" ? `${styles.badge} ${styles.badgeError}` : styles.badge}>{row.status}</span>
-                  )}
-                </span>
-              </div>
-              <p className={styles.content}>{renderContent(row.content)}</p>
+            <li key={row.id}>
+              {/* Wpis zwinięty pokazuje datę (czas polski), etykietę wyzwalacza, status i tytuł; kliknięcie rozwija pełną treść. */}
+              <details className={styles.item}>
+                <summary className={styles.itemHead}>
+                  <time dateTime={row.createdAt} className={styles.date}>
+                    {formatWarsawDateTime(new Date(row.createdAt))}
+                  </time>
+                  <span className={styles.badges}>
+                    {row.trigger && <span className={styles.badge}>{row.trigger}</span>}
+                    {row.status && (
+                      <span className={row.status === "błąd" ? `${styles.badge} ${styles.badgeError}` : styles.badge}>{row.status}</span>
+                    )}
+                  </span>
+                  <span className={styles.title}>{titleOf(row.content)}</span>
+                </summary>
+                <p className={styles.content}>{renderContent(row.content)}</p>
+              </details>
             </li>
           ))}
         </ol>
       )}
     </>
   );
+}
+
+// Tytuł wpisu: pierwsza niepusta linia treści (np. „Poranny briefing (…)” albo „Webhook: nowa_opinia (evt-101)”), skrócona.
+function titleOf(content: string): string {
+  const first = content.split("\n").find((line) => line.trim() !== "")?.trim() ?? "";
+  return first.length > 110 ? `${first.slice(0, 107)}…` : first;
 }
 
 // Treść jako zwykły tekst z zachowaniem linii. Adresy http(s) zamieniamy na linki (React sam zabezpiecza resztę tekstu).

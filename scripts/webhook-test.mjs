@@ -1,8 +1,13 @@
-// Ręczny test webhooka: wysyła zdarzenie testowe na POST /api/webhook lokalnego serwera (npm run dev) z sekretem WEBHOOK_SECRET
+// Ręczny test webhooka: wysyła zdarzenie na POST /api/webhook lokalnego serwera (npm run dev) z sekretem WEBHOOK_SECRET
 // z .env.local. Sekret jest wczytywany wbudowanym mechanizmem Node i nigdy nie jest wypisywany.
+//
+//   npm run webhook:test             zdarzenie testowe z poprawnym sekretem (model przygotowuje notatkę i zapisuje wpis)
+//   npm run webhook:test:bad-secret  zły sekret: oczekiwane 401, bez wpisu i bez modelu
+//   npm run webhook:test:bad-data    zdarzenie bez pola type: oczekiwane 400, bez wpisu i bez modelu
 import { existsSync } from "node:fs";
 
 const BASE = "http://localhost:3000";
+const MODE = process.argv.includes("--bad-secret") ? "bad-secret" : process.argv.includes("--bad-data") ? "bad-data" : "ok";
 
 const EVENT = {
   event_id: "evt-101",
@@ -13,6 +18,8 @@ const EVENT = {
     tresc: "Kurs był ciekawy, ale kubek pękł po tygodniu i nikt nie odpisał na moją reklamację.",
   },
 };
+// Zdarzenie bez pola type (zły kształt danych).
+const BAD_EVENT = { event_id: "evt-102", data: EVENT.data };
 
 if (!existsSync(".env.local")) {
   console.error("Nie znalazłem pliku .env.local. Uruchom polecenie w głównym folderze projektu.");
@@ -20,20 +27,25 @@ if (!existsSync(".env.local")) {
 }
 process.loadEnvFile(".env.local");
 
-const secret = process.env.WEBHOOK_SECRET;
-if (!secret) {
+const realSecret = process.env.WEBHOOK_SECRET;
+if (MODE !== "bad-secret" && !realSecret) {
   console.error("W .env.local brakuje zmiennej WEBHOOK_SECRET. Dopisz ją i uruchom polecenie ponownie.");
   process.exit(1);
 }
+// Zły sekret to zmyślony tekst, a nie prawdziwy sekret z drobną zmianą.
+const secret = MODE === "bad-secret" ? "to-jest-zly-sekret-testowy" : realSecret;
+const event = MODE === "bad-data" ? BAD_EVENT : EVENT;
 
-console.log(`Wysyłam zdarzenie ${EVENT.event_id} (${EVENT.type}) na ${BASE}/api/webhook (to może potrwać do ok. minuty)...`);
+const label = { ok: "poprawne zdarzenie", "bad-secret": "zdarzenie ze ZŁYM sekretem", "bad-data": "zdarzenie BEZ pola type" }[MODE];
+console.log(`Wysyłam ${label} (${event.event_id}) na ${BASE}/api/webhook${MODE === "ok" ? " (to może potrwać do ok. minuty)" : ""}...`);
 
+const started = Date.now();
 let res;
 try {
   res = await fetch(`${BASE}/api/webhook`, {
     method: "POST",
     headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-    body: JSON.stringify(EVENT),
+    body: JSON.stringify(event),
     signal: AbortSignal.timeout(100_000),
   });
 } catch (error) {
@@ -45,14 +57,27 @@ try {
   );
   process.exit(1);
 }
+const elapsed = Date.now() - started;
 
-console.log(`Status odpowiedzi: ${res.status}`);
+console.log(`Status odpowiedzi: ${res.status} (czas: ${elapsed} ms)`);
 const text = await res.text();
 let body;
 try {
   body = JSON.parse(text);
 } catch {
   body = null;
+}
+
+// Tryby testujące odrzucenie: oczekujemy konkretnego statusu i braku wpisu.
+if (MODE === "bad-secret" || MODE === "bad-data") {
+  const expected = MODE === "bad-secret" ? 401 : 400;
+  if (typeof body?.error === "string") console.log(`Komunikat: ${body.error}`);
+  if (res.status === expected && !body?.id) {
+    console.log(`OK: wywołanie zostało odrzucone (${expected}). Nie powstał wpis i nie był wołany model.`);
+    process.exit(0);
+  }
+  console.error(`BŁĄD: oczekiwałem statusu ${expected} bez wpisu, a serwer odpowiedział ${res.status}${body?.id ? ` i utworzył wpis o id ${body.id}` : ""}.`);
+  process.exit(1);
 }
 
 if (res.status === 401) {
