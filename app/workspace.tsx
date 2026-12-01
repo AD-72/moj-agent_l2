@@ -48,6 +48,9 @@ export default function Workspace({ conversationId, account }: { conversationId?
           <Link href="/misje" className={styles.headerLink}>
             Misje
           </Link>
+          <Link href="/briefings" className={styles.headerLink}>
+            Briefingi
+          </Link>
           <ThemeToggle />
           <AccountBar account={account} />
         </div>
