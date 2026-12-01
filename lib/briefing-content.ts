@@ -30,6 +30,8 @@ export type SourceKey = "pogoda" | "EUR" | "USD" | "prasowka";
 export type BriefingSources = {
   // Dzień, dla którego robimy briefing (RRRR-MM-DD, czas polski), i moment zebrania danych.
   dzien: string;
+  // Moment zebrania danych: w UTC (to trafia do bazy) i do pokazania w czasie polskim z dopiskiem strefy.
+  pobranoUTC: string;
   pobrano: string;
   // Dokładny czas (ISO) zakończenia pobierania każdego źródła.
   pobranoO: Record<SourceKey, string>;
@@ -63,10 +65,30 @@ function warsawDate(iso: string): string {
   return date.toLocaleDateString("pl-PL", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Warsaw" });
 }
 
+// Czas polski z dopiskiem strefy, np. „01.12.2026, 19:16 CET (czas polski)” (CET zimą, CEST latem).
+// W bazie czasy są w UTC (kolumna created_at i pola ISO w sources); to jest tylko wygląd na ekranie i w treści.
+export function formatWarsawDateTime(date: Date): string {
+  if (Number.isNaN(date.getTime())) return "nieznany czas";
+  const text = date.toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Warsaw" });
+  const zone = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Warsaw", timeZoneName: "short" })
+    .formatToParts(date)
+    .find((part) => part.type === "timeZoneName")?.value;
+  return `${text}${zone ? ` ${zone}` : ""} (czas polski)`;
+}
+
 function warsawTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Warsaw" });
+  return formatWarsawDateTime(new Date(iso));
+}
+
+// Początek dnia kalendarzowego w Polsce (RRRR-MM-DD) jako chwila w UTC. Uwzględnia zmianę czasu (zimowy/letni).
+export function warsawDayStartUtc(day: string): Date {
+  const midnightUtc = Date.parse(`${day}T00:00:00Z`);
+  const HOUR = 60 * 60 * 1000;
+  for (const offsetHours of [1, 2, 0]) {
+    const candidate = new Date(midnightUtc - offsetHours * HOUR);
+    if (warsawDay(candidate) === day && warsawDay(new Date(candidate.getTime() - 1)) !== day) return candidate;
+  }
+  return new Date(midnightUtc - HOUR);
 }
 
 function plNumber(value: number, digits = 4): string {
@@ -274,4 +296,11 @@ export function failedBriefingContent(sources: BriefingSources): string {
     "Przyczyny",
     ...reasons.map((r) => `- ${r}`),
   ].join("\n");
+}
+
+// Jedna krótka linijka do odczytania w logach Vercel i w odpowiedzi endpointu: wyzwalacz, status, godzina.
+// Godzina w czasie polskim z dopiskiem strefy oraz w UTC (tak jak w bazie).
+export function responseSummary(trigger: string, status: string, at: Date): string {
+  const utc = Number.isNaN(at.getTime()) ? "nieznany czas" : `${at.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+  return `wyzwalacz: ${trigger} | status: ${status} | godzina: ${formatWarsawDateTime(at)} = ${utc}`;
 }

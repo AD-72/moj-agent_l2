@@ -77,9 +77,15 @@ if (!body || typeof body !== "object") {
   process.exit(1);
 }
 if (!res.ok || body.ok !== true) {
+  if (body && body.podsumowanie) console.error(body.podsumowanie);
   console.error(`Briefing nie powstał: ${typeof body.error === "string" ? body.error : "nieznany błąd"}${body.savedId ? ` (zapisano wiersz o id ${body.savedId} ze statusem „błąd”)` : ""}`);
   process.exit(1);
 }
 
-console.log(`Zapisano w bazie (id: ${body.id ?? "?"}, czas: ${body.createdAt ?? "?"}, status: ${body.status ?? "?"}).${Array.isArray(body.missing) && body.missing.length > 0 ? " Uwaga: briefing częściowy, część danych nie odpowiedziała (sekcja „Czego brakuje”)." : ""}`);
+if (body.podsumowanie) console.log(body.podsumowanie);
+if (body.already) {
+  console.log(body.message ?? "Briefing na dzisiaj już istnieje.");
+  process.exit(0);
+}
+console.log(`Zapisano w bazie (id: ${body.id ?? "?"}, status: ${body.status ?? "?"}).${Array.isArray(body.missing) && body.missing.length > 0 ? " Uwaga: briefing częściowy, część danych nie odpowiedziała (sekcja „Czego brakuje”)." : ""}`);
 console.log("\n" + body.content);

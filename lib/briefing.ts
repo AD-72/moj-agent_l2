@@ -10,15 +10,17 @@ import {
   dataForModel,
   describeSources,
   failedBriefingContent,
+  formatWarsawDateTime,
   missingParts,
   warsawDay,
+  warsawDayStartUtc,
   type BriefingSources,
   type BriefingStatus,
   type SourceKey,
 } from "@/lib/briefing-content";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getBriefingModelName } from "@/lib/model";
 import { getSupabase } from "@/lib/supabase";
-import { retrievedAt } from "@/lib/tools/common";
 import { getForecast } from "@/lib/tools/pogoda";
 import { getRate } from "@/lib/tools/waluty";
 import { getNews } from "@/lib/tools/wiadomosci";
@@ -38,7 +40,9 @@ export const BRIEFING_CITY = "Warszawa";
 export type BriefingTrigger = "ręcznie" | "cron" | "webhook";
 
 export type BriefingResult =
-  | { ok: true; id: number | null; createdAt: string | null; status: BriefingStatus; content: string; missing: string[] }
+  | { ok: true; already?: false; id: number | null; createdAt: string | null; status: BriefingStatus; content: string; missing: string[] }
+  // Wywołanie „cron” dla dzisiejszej daty (czas polski) trafiło na już istniejący briefing: nowego nie tworzymy.
+  | { ok: true; already: true; id: number | null; createdAt: string | null; status: string }
   // `savedId`: gdy zapisano wiersz ze statusem „błąd”.
   | { ok: false; status: number; error: string; savedId?: number | null };
 
@@ -77,7 +81,8 @@ async function collectSources(): Promise<BriefingSources> {
   const now = new Date();
   return {
     dzien: warsawDay(now),
-    pobrano: retrievedAt(now),
+    pobranoUTC: now.toISOString(),
+    pobrano: formatWarsawDateTime(now),
     pobranoO: { pogoda: at.pogoda, EUR: at.EUR, USD: at.USD, prasowka: at.prasowka },
     pogoda,
     waluty: { EUR: eur, USD: usd },
@@ -123,6 +128,38 @@ async function writeSummary(
   return { ok: false, status: 502, error: `Model nie napisał poprawnego podsumowania (${lastProblem}). Briefing nie został zapisany.` };
 }
 
+// Dzisiejszy briefing z wyzwalaczem „cron” (data w czasie polskim; created_at jest w UTC). Wiersz ze statusem „błąd” nie liczy się
+// jako briefing, więc po nieudanym wywołaniu kolejne może spróbować jeszcze raz. Zwraca null, gdy nie ma albo odczyt się nie udał.
+async function findTodaysCronBriefing(db: SupabaseClient, day: string) {
+  const start = warsawDayStartUtc(day);
+  const nextDay = new Date(Date.parse(`${day}T12:00:00Z`) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const end = warsawDayStartUtc(nextDay);
+  const { data, error } = await db
+    .from("briefings")
+    .select("id, created_at, status")
+    .eq("trigger_type", "cron")
+    .neq("status", "błąd")
+    .gte("created_at", start.toISOString())
+    .lt("created_at", end.toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1);
+  if (error) {
+    console.error("Błąd briefingu (sprawdzanie duplikatu):", error.code, error.message);
+    return null;
+  }
+  return data?.[0] ?? null;
+}
+
+function alreadyExists(row: { id?: unknown; created_at?: unknown; status?: unknown }): BriefingResult {
+  return {
+    ok: true,
+    already: true,
+    id: typeof row.id === "number" ? row.id : null,
+    createdAt: typeof row.created_at === "string" ? row.created_at : null,
+    status: typeof row.status === "string" ? row.status : "ok",
+  };
+}
+
 export async function createBriefing(trigger: BriefingTrigger): Promise<BriefingResult> {
   const missing = missingEnv();
   if (missing.length > 0) {
@@ -131,6 +168,13 @@ export async function createBriefing(trigger: BriefingTrigger): Promise<Briefing
   const db = getSupabase();
   if (!db) {
     return fail(500, "Połączenie z bazą jest wyłączone: sprawdź SUPABASE_URL (adres projektu) i SUPABASE_SECRET_KEY. Briefing nie został utworzony.");
+  }
+
+  // Harmonogram bywa wywołany dwa razy: drugie wywołanie „cron” tego samego dnia niczego nie tworzy (nie woła też źródeł ani modelu).
+  // Wywołania ręczne zawsze tworzą nowy briefing.
+  if (trigger === "cron") {
+    const existing = await findTodaysCronBriefing(db, warsawDay(new Date()));
+    if (existing) return alreadyExists(existing);
   }
 
   const sources = await collectSources();
@@ -161,6 +205,12 @@ export async function createBriefing(trigger: BriefingTrigger): Promise<Briefing
   const model = getBriefingModelName() as string;
   const written = await writeSummary(sources, process.env.OPENROUTER_API_KEY as string, model);
   if (!written.ok) return fail(written.status, written.error);
+
+  // Drugie sprawdzenie tuż przed zapisem zmniejsza ryzyko dubla przy dwóch wywołaniach naraz (model pisał kilka sekund).
+  if (trigger === "cron") {
+    const existing = await findTodaysCronBriefing(db, warsawDay(new Date()));
+    if (existing) return alreadyExists(existing);
+  }
 
   const content = assembleBriefing(written.summary, sources);
   const { data, error } = await db
