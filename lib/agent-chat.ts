@@ -22,7 +22,7 @@ import { failure } from "@/lib/tools/common";
 import { createDiagnostykaTool } from "@/lib/tools/diagnostyka";
 import { czasTool } from "@/lib/tools/czas";
 import { kalkulatorTool } from "@/lib/tools/kalkulator";
-import { notatkiTool } from "@/lib/tools/notatki";
+import { createNotatkiTool } from "@/lib/tools/notatki";
 import { pogodaTool } from "@/lib/tools/pogoda";
 import { createZapiszProfilTool } from "@/lib/tools/profil";
 import { createSearchKnowledgeTool } from "@/lib/tools/searchKnowledge";
@@ -85,7 +85,7 @@ export async function runChat(options: {
   signal?: AbortSignal;
   // Rozmowa zapisywana w bazie (bez niej czat działa jak dotąd, tylko bez pamięci).
   conversationId?: string;
-  // Klient bazy ZALOGOWANEJ osoby (RLS). Z niego korzystają: wczytanie profilu, narzędzie zapiszProfil i zapis rozmowy.
+  // Klient bazy ZALOGOWANEJ osoby (RLS). Z niego korzystają: wczytanie profilu, narzędzia zapiszProfil, notatki i searchKnowledge oraz zapis rozmowy.
   db: SupabaseClient;
 }): Promise<Response> {
   const { apiKey, model } = options;
@@ -163,7 +163,7 @@ export async function runChat(options: {
     wikipedia: wikipediaTool, // polska Wikipedia: streszczenie i link
     kalkulator: kalkulatorTool, // działania na liczbach (bez wykonywania kodu)
     czas: czasTool, // data i godzina w podanej strefie
-    notatki: notatkiTool, // notatki w pamięci serwera
+    notatki: createNotatkiTool(options.db), // notatki zalogowanej osoby w tabeli notes (RLS)
     slownik: slownikTool, // Free Dictionary API: słownik angielski
     diagnostyka: createDiagnostykaTool({ model, toolNames: () => toolNames }),
     zapiszProfil: createZapiszProfilTool(options.db), // pamięć o zalogowanej osobie: imię i fakty w user_profiles

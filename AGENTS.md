@@ -12,6 +12,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 Zasada ogólna: każdy endpoint dla człowieka najpierw sprawdza sesję (`getAuthContext()`), zwraca 401 przed bazą i modelem, a dane osoby (rozmowy, wiadomości, profile, baza wiedzy, wykonania misji) czyta i zapisuje klientem zalogowanej osoby (RLS). Klucza secret (`lib/supabase.ts`) nie używamy do tych danych.
 
+Dane osób nie mogą leżeć w pamięci serwera (zmienne modułu, tablice): pamięć jest wspólna dla wszystkich kont, a na Vercel istnieje w wielu instancjach. Notatki agenta są w tabeli `notes` (RLS „tylko własne wiersze”, `user_id` wpisuje baza) i są zapisywane oraz czytane wyłącznie klientem zalogowanej osoby (`lib/notes-store.ts`), nigdy kluczem secret. O tym, czyje to notatki, decyduje sesja sprawdzona na serwerze, a nie model: narzędzie `notatki` powstaje na każde żądanie z klientem tej osoby.
+
 Wyjątki (świadome, nie rozszerzaj ich):
 
 1. **Tabela `briefings` korzysta z klucza secret** (`getSupabase()` z `lib/supabase.ts`). Poranny briefing jest wspólny (brak kolumny `user_id`), bo harmonogram nie ma zalogowanej osoby. Tabela ma włączony RLS bez polityk, więc czyta i zapisuje ją tylko serwer. Definicja jest w `baza.sql`. Tę samą ścieżką (klucz secret) zapisuje tu endpoint webhooka, a stronę `/briefings` czyta serwer dopiero po sprawdzeniu, że ktoś jest zalogowany (raporty są wspólne dla wszystkich zalogowanych).
