@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { isAdmin } from "@/lib/admin";
 import { accountOf, getAuthUser } from "@/lib/auth";
 import { loadSecurityPanel, LOG_LIMIT } from "@/lib/security-panel";
+import { formatDuration } from "@/lib/usage-rules";
 import { LIMIT_KINDS } from "@/lib/security-panel-rules";
 import { logSecurityEvent } from "@/lib/security-log";
 import { formatWarsawDateTime } from "@/lib/warsaw-time";
@@ -62,7 +63,7 @@ async function Gate() {
           <span className={pageStyles.logo} aria-hidden />
           <div>
             <h1 className={pageStyles.title}>Bezpieczeństwo</h1>
-            <p className={pageStyles.subtitle}>Logi, alerty i zużycie tokenów dziś (od północy czasu polskiego). Bez treści rozmów.</p>
+            <p className={pageStyles.subtitle}>Logi, alerty i zużycie tokenów dziś. Bez treści rozmów.</p>
           </div>
         </div>
         <div className={pageStyles.headerActions}>
@@ -82,6 +83,31 @@ async function Gate() {
 
       {result.ok && (
         <>
+          <section className={styles.section} aria-labelledby="day-title">
+            <h2 id="day-title" className={styles.sectionTitle}>
+              Bieżący dzień (limit dzienny)
+            </h2>
+            <p className={styles.hint}>
+              Dzienny limit na osobę: {result.panel.dailyLimit.toLocaleString("pl-PL")} tokenów. Dzień jest liczony od północy czasu polskiego.
+            </p>
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <tbody>
+                  <tr>
+                    <th>Bieżący dzień liczony od</th>
+                    <td>{time(result.panel.dayStart)}</td>
+                  </tr>
+                  <tr>
+                    <th>Limity odnowią się</th>
+                    <td>
+                      {time(result.panel.nextReset)}, za {formatDuration(result.panel.msUntilReset)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
           <section className={styles.section} aria-labelledby="alerts-title">
             <h2 id="alerts-title" className={styles.sectionTitle}>
               Alerty: kto dziś przekroczył limit
@@ -112,6 +138,43 @@ async function Gate() {
                         </td>
                         <td className={styles.num}>{alert.events}</td>
                         <td className={styles.time}>{time(alert.lastAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className={styles.section} aria-labelledby="near-title">
+            <h2 id="near-title" className={styles.sectionTitle}>
+              Alert: co najmniej 80% dziennego limitu tokenów
+            </h2>
+            <p className={styles.hint}>Osoby, które dziś zużyły 80% limitu lub więcej (w tym te, które już go wyczerpały).</p>
+            {result.panel.nearLimit.length === 0 ? (
+              <p className={styles.empty}>Dziś nikt nie zużył 80% dziennego limitu.</p>
+            ) : (
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Użytkownik</th>
+                      <th className={styles.num}>Zużyte tokeny</th>
+                      <th className={styles.num}>% limitu</th>
+                      <th>Stan</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.panel.nearLimit.map((row) => (
+                      <tr key={row.userId}>
+                        <td>{row.email}</td>
+                        <td className={styles.num}>
+                          {row.totalTokens.toLocaleString("pl-PL")} / {result.panel.dailyLimit.toLocaleString("pl-PL")}
+                        </td>
+                        <td className={`${styles.num} ${row.overLimit ? styles.over : ""}`}>{row.percent}%</td>
+                        <td>
+                          <span className={`${styles.kind} ${styles.kindAlert}`}>{row.overLimit ? "limit wyczerpany" : "blisko limitu"}</span>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

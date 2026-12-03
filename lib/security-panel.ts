@@ -1,5 +1,14 @@
 import "server-only";
-import { limitAlerts, LIMIT_KINDS, topUsersByTokens, type LimitAlert, type SecurityEventRow, type TopUser, type UsageRow } from "@/lib/security-panel-rules";
+import {
+  aggregateUsage,
+  limitAlerts,
+  LIMIT_KINDS,
+  usersNearLimit,
+  type LimitAlert,
+  type SecurityEventRow,
+  type TopUser,
+  type UsageRow,
+} from "@/lib/security-panel-rules";
 import { getSupabase } from "@/lib/supabase";
 import { parseDailyTokenLimit } from "@/lib/usage-rules";
 import { warsawDayBounds } from "@/lib/warsaw-time";
@@ -16,9 +25,14 @@ export type SecurityPanel = {
   logs: SecurityEventRow[];
   alerts: LimitAlert[];
   top: TopUser[];
+  // Alert: użytkownicy, którzy dziś zużyli co najmniej 80% dziennego limitu tokenów.
+  nearLimit: TopUser[];
   dailyLimit: number;
-  // Początek dzisiejszego dnia (północ czasu polskiego) jako chwila w UTC.
+  // Początek dzisiejszego dnia (północ czasu polskiego) jako chwila w UTC i następna północ (odnowienie limitu).
   dayStart: string;
+  nextReset: string;
+  // Ile milisekund zostało do odnowienia dziennego limitu (w chwili wczytania panelu).
+  msUntilReset: number;
 };
 
 export type SecurityPanelResult = { ok: true; panel: SecurityPanel } | { ok: false; error: string };
@@ -28,7 +42,8 @@ const ERROR_TEXT = "Nie udało się wczytać danych panelu z bazy. Spróbuj pono
 export async function loadSecurityPanel(now: Date = new Date()): Promise<SecurityPanelResult> {
   const db = getSupabase();
   if (!db) return { ok: false, error: "Połączenie z bazą jest wyłączone: sprawdź SUPABASE_URL (adres projektu) i SUPABASE_SECRET_KEY." };
-  const dayStart = warsawDayBounds(now).start.toISOString();
+  const bounds = warsawDayBounds(now);
+  const dayStart = bounds.start.toISOString();
   const dailyLimit = parseDailyTokenLimit(process.env.DAILY_TOKEN_LIMIT);
 
   // 1. Logi: 50 ostatnich zdarzeń.
@@ -73,14 +88,18 @@ export async function loadSecurityPanel(now: Date = new Date()): Promise<Securit
     if (data.length < PAGE_SIZE) break;
   }
 
+  const everyone = aggregateUsage(usage, dailyLimit);
   return {
     ok: true,
     panel: {
       logs: (logs.data ?? []) as SecurityEventRow[],
       alerts: limitAlerts((limitEvents.data ?? []) as SecurityEventRow[]),
-      top: topUsersByTokens(usage, dailyLimit, 10),
+      top: everyone.slice(0, 10),
+      nearLimit: usersNearLimit(everyone, dailyLimit),
       dailyLimit,
       dayStart,
+      nextReset: bounds.next.toISOString(),
+      msUntilReset: Math.max(0, bounds.next.getTime() - now.getTime()),
     },
   };
 }

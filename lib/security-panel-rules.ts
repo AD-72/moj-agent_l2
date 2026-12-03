@@ -28,15 +28,18 @@ export type TopUser = {
   totalTokens: number;
   // Czy zużycie osiągnęło dzienny limit tokenów.
   overLimit: boolean;
+  // Zużycie jako procent dziennego limitu (zaokrąglone w dół, może przekraczać 100).
+  percent: number;
 };
 
-// Najwięksi użytkownicy według tokenów (wejściowe + wyjściowe) z podanych wierszy api_usage (zwykle z dzisiejszego dnia).
-export function topUsersByTokens(rows: ReadonlyArray<UsageRow>, dailyLimit: number, topN = 10): TopUser[] {
+// Wszyscy użytkownicy z podanych wierszy api_usage (zwykle z dzisiejszego dnia), od największego zużycia tokenów
+// (wejściowe + wyjściowe).
+export function aggregateUsage(rows: ReadonlyArray<UsageRow>, dailyLimit: number): TopUser[] {
   const byUser = new Map<string, TopUser>();
   for (const row of rows) {
     const current =
       byUser.get(row.user_id) ??
-      { userId: row.user_id, email: row.user_email ?? "(brak adresu)", calls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, overLimit: false };
+      { userId: row.user_id, email: row.user_email ?? "(brak adresu)", calls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, overLimit: false, percent: 0 };
     current.calls += 1;
     current.inputTokens += tokenCount(row.input_tokens);
     current.outputTokens += tokenCount(row.output_tokens);
@@ -45,9 +48,21 @@ export function topUsersByTokens(rows: ReadonlyArray<UsageRow>, dailyLimit: numb
   }
   const list = [...byUser.values()].map((user) => {
     const totalTokens = user.inputTokens + user.outputTokens;
-    return { ...user, totalTokens, overLimit: totalTokens >= dailyLimit };
+    return { ...user, totalTokens, overLimit: totalTokens >= dailyLimit, percent: Math.floor((totalTokens / dailyLimit) * 100) };
   });
-  return list.sort((a, b) => b.totalTokens - a.totalTokens || b.calls - a.calls).slice(0, topN);
+  return list.sort((a, b) => b.totalTokens - a.totalTokens || b.calls - a.calls);
+}
+
+// Najwięksi użytkownicy według tokenów (domyślnie 10).
+export function topUsersByTokens(rows: ReadonlyArray<UsageRow>, dailyLimit: number, topN = 10): TopUser[] {
+  return aggregateUsage(rows, dailyLimit).slice(0, topN);
+}
+
+// Alert: kto zużył co najmniej 80% dziennego limitu tokenów (razem z tymi, którzy go już wyczerpali).
+export const NEAR_LIMIT_RATIO = 0.8;
+
+export function usersNearLimit(users: ReadonlyArray<TopUser>, dailyLimit: number, ratio: number = NEAR_LIMIT_RATIO): TopUser[] {
+  return users.filter((user) => user.totalTokens >= ratio * dailyLimit);
 }
 
 export const LIMIT_KINDS = ["limit godzinowy", "limit dzienny"] as const;

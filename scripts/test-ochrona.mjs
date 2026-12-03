@@ -5,6 +5,7 @@
 // 2. Konta są od siebie niezależne: wyczerpanie limitu konta A nie blokuje konta B.
 // 3. Zwykłe pytania do agenta nie są odrzucane przez walidację wejścia przez pomyłkę.
 // 4. Rejestr użycia (model i tokeny), dzienny limit tokenów (północ czasu polskiego), zdarzenia bezpieczeństwa i panel.
+// 5. Limit dzienny (wczoraj się nie liczy, 10 000 = odmowa), alert od 80%, informacje o dniu w panelu i kontrola dostępu do panelu.
 import { register } from "node:module";
 
 // Bez hałasu o rozszerzeniach .ts (Node uruchamia pliki TypeScript bez budowania).
@@ -499,6 +500,162 @@ section("9. Panel bezpieczeństwa: alerty i top użytkowników");
   check("logi: przy 75 zdarzeniach pokazuje dokładnie 50 ostatnich", many.ok && many.panel.logs.length === 50);
   check("próg dzienny w panelu zgodny z DAILY_TOKEN_LIMIT (domyślnie 10 000)", p.dailyLimit === 10000);
   check("topUsersByTokens: ograniczenie do N pozycji", rules.topUsersByTokens(Array.from({ length: 15 }, (_, i) => ({ user_id: `u${i}`, user_email: `u${i}@x`, input_tokens: i, output_tokens: 0 })), 10000, 10).length === 10);
+}
+
+// =====================================================================
+section("10. Limit dzienny: zużycie z wczoraj się nie liczy, a przy 10 000 tokenów kolejne wywołanie jest odrzucane");
+{
+  const db = createFakeDb();
+  globalThis.__fakeDb = db;
+  delete process.env.DAILY_TOKEN_LIMIT;
+  const origError = console.error;
+  console.error = () => {};
+  setClock("2026-12-10T10:00:00Z"); // 11:00 w Polsce; dzisiejsza północ czasu polskiego = 2026-12-09T23:00:00Z
+  const addRow = (user, input, output, atIso) =>
+    db.tables.api_usage.push({ id: db.tables.api_usage.length + 1, created_at: atIso ?? new Date().toISOString(), user_id: user.id, user_email: user.email, endpoint: "test", model: "m", input_tokens: input, output_tokens: output });
+  const todayTokens = (user) => db.tables.api_usage.filter((r) => r.user_id === user.id && r.created_at >= "2026-12-09T23:00:00Z").reduce((s, r) => s + r.input_tokens + r.output_tokens, 0);
+
+  const ola = { id: "konto-ola", email: "ola@example.com" };
+  addRow(ola, 15_000, 5_000, "2026-12-09T20:00:00Z"); // wczoraj o 21:00 w Polsce: aż 20 000 tokenów
+  const yesterdayOnly = await usage.checkAndRecordUsage(ola, "/api/agent:chat");
+  check("wczorajsze zużycie (20 000 tokenów) NIE liczy się do dzisiejszego limitu: wywołanie przechodzi", yesterdayOnly.ok === true);
+
+  addRow(ola, 9_000, 999); // dziś: 9 999 tokenów
+  check("dziś 9 999 tokenów (poniżej 10 000): kolejne wywołanie przechodzi", todayTokens(ola) === 9_999 && (await usage.checkAndRecordUsage(ola, "/api/agent:chat")).ok === true);
+  addRow(ola, 0, 1); // dziś dokładnie 10 000 tokenów
+  const atLimit = await usage.checkAndRecordUsage(ola, "/api/agent:chat");
+  check("dziś 10 000 tokenów: kolejne wywołanie jest ODRZUCONE kodem 429", todayTokens(ola) === 10_000 && atLimit.ok === false && atLimit.status === 429);
+  check("komunikat: dzienny limit 10 000 tokenów się skończył i odnowi się za 13 godz. (o północy czasu polskiego)", !atLimit.ok && /Dzienny limit 10\s000 tokenów został wykorzystany\. Odnowi się o północy czasu polskiego, za 13 godz\./.test(atLimit.message), atLimit.ok ? "" : atLimit.message);
+  const rowsAfter = db.tables.api_usage.length;
+  await usage.checkAndRecordUsage(ola, "/api/agent:chat");
+  check("odrzucone wywołanie nie tworzy wiersza i nie zużywa tokenów", db.tables.api_usage.length === rowsAfter);
+
+  // granica północy czasu polskiego co do milisekundy
+  const onMidnight = { id: "konto-granica-1", email: "g1@example.com" };
+  addRow(onMidnight, 10_000, 0, "2026-12-09T23:00:00.000Z");
+  check("wiersz z dokładnie północy czasu polskiego liczy się do dzisiaj (odrzucone)", (await usage.checkAndRecordUsage(onMidnight, "x")).ok === false);
+  const beforeMidnight = { id: "konto-granica-2", email: "g2@example.com" };
+  addRow(beforeMidnight, 10_000, 0, "2026-12-09T22:59:59.999Z");
+  check("wiersz z milisekundy przed północą to wczoraj i nie liczy się (przechodzi)", (await usage.checkAndRecordUsage(beforeMidnight, "x")).ok === true);
+
+  // następny dzień: wczorajszy limit się odnowił
+  setClock("2026-12-10T23:30:00Z"); // 00:30 następnego dnia w Polsce
+  const nextDay = await usage.checkAndRecordUsage(ola, "/api/agent:chat");
+  check("następnego dnia (po północy czasu polskiego) Ola znów może pisać mimo 10 000 tokenów wczoraj", nextDay.ok === true);
+  console.error = origError;
+}
+
+// =====================================================================
+section("11. Alert: użytkownik zużył 80% dziennego limitu");
+{
+  const rules = await import(new URL("../lib/security-panel-rules.ts", import.meta.url));
+  const panel = await import(new URL("../lib/security-panel.ts", import.meta.url));
+  const db = createFakeDb();
+  globalThis.__fakeDb = db;
+  delete process.env.DAILY_TOKEN_LIMIT;
+  setClock("2026-12-10T10:00:00Z");
+  const addRow = (id, email, input, output) =>
+    db.tables.api_usage.push({ id: db.tables.api_usage.length + 1, created_at: new Date().toISOString(), user_id: id, user_email: email, endpoint: "t", model: "m", input_tokens: input, output_tokens: output });
+  addRow("u1", "malo@example.com", 4000, 3999); // 7 999 = 79%
+  addRow("u2", "osiemdziesiat@example.com", 4000, 4000); // 8 000 = dokładnie 80%
+  addRow("u3", "blisko@example.com", 5000, 4999); // 9 999 = 99%
+  addRow("u4", "limit@example.com", 6000, 4000); // 10 000 = 100%
+  addRow("u5", "nowy@example.com", 100, 50);
+
+  const result = await panel.loadSecurityPanel();
+  check("panel wczytuje dane", result.ok === true);
+  const near = result.panel.nearLimit;
+  const emails = near.map((u) => u.email).join();
+  check("alert 80%: 7 999 tokenów (79%) bez alertu; od 8 000 (80%) jest alert", !emails.includes("malo@") && emails.includes("osiemdziesiat@"), emails);
+  check("alert obejmuje 80%, 99% i osoby, które wyczerpały limit (100%): trzy osoby", near.length === 3 && near.map((u) => u.percent).join() === "100,99,80", near.map((u) => u.percent).join());
+  check("alert oznacza, kto już wyczerpał limit, a kto jest tylko blisko", near[0].overLimit === true && near[1].overLimit === false && near[2].overLimit === false);
+  check("osoba z małym zużyciem nie jest w alertach", !near.some((u) => u.email === "nowy@example.com"));
+  check("próg alertu to 80% (reguła)", rules.NEAR_LIMIT_RATIO === 0.8 && rules.usersNearLimit(rules.aggregateUsage([{ user_id: "a", user_email: "a@x", input_tokens: 79, output_tokens: 0 }, { user_id: "b", user_email: "b@x", input_tokens: 80, output_tokens: 0 }], 100), 100).length === 1);
+
+  process.env.DAILY_TOKEN_LIMIT = "500";
+  const custom = await panel.loadSecurityPanel();
+  delete process.env.DAILY_TOKEN_LIMIT;
+  check("alert liczy procent od DAILY_TOKEN_LIMIT (przy progu 500 wszyscy powyżej 400 tokenów)", custom.ok && custom.panel.nearLimit.length === 4 && custom.panel.dailyLimit === 500, custom.ok ? String(custom.panel.nearLimit.length) : "");
+}
+
+// =====================================================================
+section("12. Panel: od której godziny liczony jest dzień i ile zostało do odnowienia");
+{
+  const panel = await import(new URL("../lib/security-panel.ts", import.meta.url));
+  const warsaw = await import(new URL("../lib/warsaw-time.ts", import.meta.url));
+  const rules = await import(new URL("../lib/usage-rules.ts", import.meta.url));
+  globalThis.__fakeDb = createFakeDb();
+
+  setClock("2026-12-10T10:00:00Z"); // 11:00 w Polsce (zima)
+  let p = (await panel.loadSecurityPanel()).panel;
+  check("zima: bieżący dzień liczony od 00:00 czasu polskiego (23:00 UTC dzień wcześniej)", p.dayStart === "2026-12-09T23:00:00.000Z" && /10\.12\.2026, 00:00 CET/.test(warsaw.formatWarsawDateTime(new Date(p.dayStart))), warsaw.formatWarsawDateTime(new Date(p.dayStart)));
+  check("odnowienie o północy następnego dnia (11.12.2026, 00:00 CET)", p.nextReset === "2026-12-10T23:00:00.000Z" && /11\.12\.2026, 00:00 CET/.test(warsaw.formatWarsawDateTime(new Date(p.nextReset))));
+  check("o 11:00 do odnowienia zostało 13 godz.", rules.formatDuration(p.msUntilReset) === "13 godz.", rules.formatDuration(p.msUntilReset));
+
+  setClock("2026-12-10T22:15:00Z"); // 23:15 w Polsce
+  p = (await panel.loadSecurityPanel()).panel;
+  check("o 23:15 do odnowienia zostało 45 min", rules.formatDuration(p.msUntilReset) === "45 min", rules.formatDuration(p.msUntilReset));
+
+  setClock("2026-07-10T10:00:00Z"); // 12:00 w Polsce (czas letni)
+  p = (await panel.loadSecurityPanel()).panel;
+  check("lato: dzień liczony od 00:00 CEST (22:00 UTC dzień wcześniej), do odnowienia 12 godz.", p.dayStart === "2026-07-09T22:00:00.000Z" && /10\.07\.2026, 00:00 CEST/.test(warsaw.formatWarsawDateTime(new Date(p.dayStart))) && rules.formatDuration(p.msUntilReset) === "12 godz.");
+}
+
+// =====================================================================
+section("13. Dostęp: panel i jego dane tylko dla administratora (kod i konfiguracja bazy)");
+{
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
+  const read = (p) => fs.readFileSync(path.join(root, p), "utf8").replace(/\r\n/g, "\n");
+  const walk = (dir) => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name).replace(/\\/g, "/")]));
+  const sources = [...walk("app"), ...walk("lib")].filter((f) => /\.(ts|tsx)$/.test(f));
+  const code = (p) => read(p).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+  // 1. Strona: najpierw logowanie, potem administrator, dopiero potem odczyt danych
+  const page = code("app/admin/security/page.tsx");
+  const iLogin = page.indexOf('if (!user) redirect("/login")');
+  const iAdmin = page.indexOf("if (!isAdmin(user))");
+  const iLoad = page.indexOf("await loadSecurityPanel()");
+  check("strona: niezalogowany jest przekierowany na /login zanim cokolwiek się wczyta", iLogin > 0 && iLogin < iAdmin);
+  check("strona: sprawdzenie administratora jest PRZED odczytem danych panelu", iAdmin > 0 && iLoad > iAdmin);
+  check("strona: dla osoby spoza ADMIN_EMAILS blok „Brak dostępu” kończy się return przed odczytem danych", /if \(!isAdmin\(user\)\) \{[\s\S]*?return \([\s\S]*?Brak dostępu[\s\S]*?\);\s*\}\s*\n\s*const result = await loadSecurityPanel\(\)/.test(page));
+  check("strona: używa isAdmin (adres z ADMIN_EMAILS, potwierdzony e-mail), a nie własnej kontroli", /import \{ isAdmin \} from "@\/lib\/admin"/.test(page));
+
+  // 2. Dane panelu czyta tylko serwer, wyłącznie moduł panelu
+  const importers = sources.filter((f) => /from "@\/lib\/security-panel"/.test(code(f)));
+  check("moduł danych panelu (lib/security-panel.ts) importuje tylko strona /admin/security", importers.length === 1 && importers[0] === "app/admin/security/page.tsx", importers.join(", "));
+  const readers = sources.filter((f) => /\.from\("(security_events|api_usage)"\)/.test(code(f))).sort();
+  const allowed = ["lib/security-log.ts", "lib/security-panel.ts", "lib/usage-limit.ts"];
+  check("tabele security_events i api_usage czytają i zapisują tylko 3 moduły serwerowe", readers.join() === allowed.join(), readers.join(", "));
+  const exposed = sources.filter((f) => f.startsWith("app/api/") && /(security_events|api_usage|security-panel|security-log|usage-limit)/.test(code(f).replace(/import[^\n]*usage-limit[^\n]*\n/g, "")));
+  check("żaden endpoint /api nie zwraca danych z tych tabel ani nie importuje modułu panelu (limit jest tylko wołany)", exposed.every((f) => !/security-panel|from\("(security_events|api_usage)"\)/.test(code(f))));
+  const clientFiles = sources.filter((f) => /^\s*["']use client["']/.test(read(f)));
+  check("żaden komponent kliencki (przeglądarka) nie importuje modułów z kluczem secret ani panelu", clientFiles.every((f) => !/lib\/(supabase|security-panel|security-log|usage-limit)"/.test(code(f))), clientFiles.filter((f) => /lib\/(supabase|security-panel|security-log|usage-limit)"/.test(code(f))).join(", "));
+  const serverOnly = ["lib/security-panel.ts", "lib/security-log.ts", "lib/usage-limit.ts", "lib/supabase.ts"].every((f) => /import "server-only";/.test(read(f)));
+  check("moduły z kluczem secret mają import „server-only” (build zablokuje użycie w przeglądarce)", serverOnly);
+
+  // 3. Baza: RLS bez polityk i uprawnienia tylko dla serwera
+  const sql = read("baza.sql");
+  for (const table of ["api_usage", "security_events"]) {
+    check(`baza.sql: ${table}: RLS włączony`, new RegExp(`alter table public\\.${table} enable row level security`).test(sql));
+    check(`baza.sql: ${table}: BRAK polityk (nikt z przeglądarki nie odczyta wierszy)`, !new RegExp(`create policy[^;]*on public\\.${table}`, "i").test(sql));
+    const grants = [...sql.matchAll(new RegExp(`grant [^;]*on table public\\.${table} to ([^;]+);`, "gi"))].map((m) => m[1].trim());
+    check(`baza.sql: ${table}: uprawnienia tylko dla service_role (serwer)`, grants.length >= 1 && grants.every((g) => g === "service_role"), grants.join(" | "));
+  }
+
+  // 4. Plik pośredniczący nie otwiera /admin
+  const proxy = code("lib/supabase/proxy.ts");
+  check("plik pośredniczący: tylko /login, /auth i /api są wyjęte spod przekierowania, /admin nie", /isLogin|isAuthRoute|isApi/.test(proxy) && !/admin/.test(proxy));
+
+  // 5. Link w menu tylko dla administratora
+  const workspace = code("app/workspace.tsx");
+  check("link „Bezpieczeństwo” w menu jest pokazywany tylko administratorowi", /\{isAdmin && \(\s*<Link href="\/admin\/security"/.test(workspace));
+
+  // 6. Logika administratora (te same reguły co w endpointach i na stronach)
+  const admin = await import(new URL("../lib/admin.ts", import.meta.url));
+  const adm = (email, verified, raw) => admin.isAdmin({ email, emailVerified: verified }, raw);
+  check("osoba spoza ADMIN_EMAILS, bez potwierdzonego e-maila albo przy braku zmiennej nie jest administratorem", !adm("obca@example.com", true, "admin@example.com") && !adm("admin@example.com", false, "admin@example.com") && !adm("admin@example.com", true, undefined) && adm("Admin@Example.com", true, "admin@example.com"));
 }
 
 globalThis.Date = RealDate;
