@@ -2,6 +2,7 @@ import "server-only";
 import { APICallError, embedMany } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { EMBEDDING_DIMENSIONS, getEmbeddingModelName } from "@/lib/model";
+import { addUsage } from "@/lib/usage-context";
 
 // Embeddingi tekstów przez OpenRouter (embedMany z AI SDK). Tylko serwer.
 // Ten sam model (OPENROUTER_EMBEDDING_MODEL) służy do zapisu fragmentów dokumentów i do pytań.
@@ -88,11 +89,13 @@ export async function embedTexts(texts: string[]): Promise<number[][]> {
   const modelName = getEmbeddingModelName() as string;
   try {
     const openrouter = createOpenRouter({ apiKey: process.env.OPENROUTER_API_KEY as string });
-    const { embeddings } = await embedMany({
+    const { embeddings, usage } = await embedMany({
       model: openrouter.textEmbeddingModel(modelName),
       values: texts,
       abortSignal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    // Tokeny embeddingów (usage.tokens) to tokeny wejściowe wywołania.
+    addUsage(usage);
     if (embeddings.length !== texts.length) {
       throw new EmbeddingError(
         `Model embeddingów zwrócił ${embeddings.length} wektorów zamiast ${texts.length}.`,

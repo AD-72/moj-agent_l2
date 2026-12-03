@@ -1,5 +1,6 @@
 import { generateText } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
+import { addUsage } from "@/lib/usage-context";
 import { z } from "zod";
 import { TRAVEL_SUMMARY_INSTRUCTIONS } from "@/lib/system-prompt";
 import { isValidIsoDate } from "@/lib/travel";
@@ -87,6 +88,8 @@ export async function runTravelSummary(options: {
         ? AbortSignal.any([options.signal, AbortSignal.timeout(TIMEOUT_MS)])
         : AbortSignal.timeout(TIMEOUT_MS),
     });
+    // Użycie tokenów z AI SDK (usage) trafia do wiersza api_usage tego wywołania (lib/usage-context.ts).
+    addUsage(result.usage);
     const summary = result.text.trim();
     if (!summary) return { ok: false, error: "Agent nie napisał podsumowania. Spróbuj ponownie." };
     return { ok: true, summary };

@@ -19,7 +19,9 @@ import { createWebSearchTool } from "@/lib/model";
 import { checkUserMessage } from "@/lib/input-guard";
 import { IMAGE_MODEL_ID } from "@/lib/image-config";
 import { checkAndRecordUsage, type UsageUser } from "@/lib/usage-limit";
-import { OUTPUT_BLOCKED_TEXT, findBlockedOutput, textsOf } from "@/lib/output-filter";
+import { addUsage, setUsageModel, withUsage } from "@/lib/usage-context";
+import { OUTPUT_BLOCKED_TEXT, describeBlockReason, findBlockedOutput, textsOf, type BlockReason } from "@/lib/output-filter";
+import { logSecurityEvent } from "@/lib/security-log";
 import { findForbiddenChatContent } from "@/lib/request-guard";
 import { CHAT_INSTRUCTIONS, TOOL_FAILURE_INSTRUCTIONS } from "@/lib/system-prompt";
 import { failure } from "@/lib/tools/common";
@@ -119,7 +121,11 @@ export async function runChat(options: {
   // niż 4000 znaków ani zawierać typowej próby manipulacji (lista w lib/input-guard-phrases.ts). Odrzucona osoba dostaje
   // krótki komunikat, a model nie jest wywoływany.
   const lastCheck = checkMessage(messages[messages.length - 1]);
-  if (!lastCheck.ok) return text(lastCheck.message, 400);
+  if (!lastCheck.ok) {
+    // Zdarzenie bezpieczeństwa: tylko powód (kategoria), bez treści wiadomości.
+    await logSecurityEvent(options.user, "odrzucone wejście", lastCheck.reason);
+    return text(lastCheck.message, 400);
+  }
   // Przeglądarka odsyła całą historię, więc wcześniejsza odrzucona wiadomość wraca z każdym kolejnym pytaniem. Takich
   // wiadomości użytkownika nie przekazujemy modelowi (zostają tylko w oknie rozmowy w przeglądarce).
   const accepted = messages.filter((m, i) => i === messages.length - 1 || m.role !== "user" || checkMessage(m).ok);
@@ -175,6 +181,10 @@ export async function runChat(options: {
   // (krótki tekst zamiast pliku obrazu) działa też na wynikach z historii rozmowy.
   // Nazwy narzędzi dla „diagnostyki” (uzupełniane poniżej, bo narzędzie jest częścią tej samej listy).
   const toolNames: string[] = [];
+  // Zapis zatrzymany przez filtr wyjścia (notatki, profil): zdarzenie bezpieczeństwa z krótkim powodem, bez treści.
+  const onToolWriteBlocked = (tool: string) => async (reason: BlockReason) => {
+    await logSecurityEvent(options.user, "zatrzymana odpowiedź", `zapis zatrzymany (${tool}): ${describeBlockReason(reason)}`);
+  };
   const tools = {
     // Zestaw narzędzi (dane z publicznych API bez klucza albo lokalne):
     pogoda: pogodaTool, // Open-Meteo: prognoza dla miasta i dnia
@@ -183,10 +193,10 @@ export async function runChat(options: {
     wikipedia: wikipediaTool, // polska Wikipedia: streszczenie i link
     kalkulator: kalkulatorTool, // działania na liczbach (bez wykonywania kodu)
     czas: czasTool, // data i godzina w podanej strefie
-    notatki: createNotatkiTool(options.db), // notatki zalogowanej osoby w tabeli notes (RLS)
+    notatki: createNotatkiTool(options.db, onToolWriteBlocked("notatki")), // notatki zalogowanej osoby w tabeli notes (RLS)
     slownik: slownikTool, // Free Dictionary API: słownik angielski
     diagnostyka: createDiagnostykaTool({ model, toolNames: () => toolNames }),
-    zapiszProfil: createZapiszProfilTool(options.db), // pamięć o zalogowanej osobie: imię i fakty w user_profiles
+    zapiszProfil: createZapiszProfilTool(options.db, onToolWriteBlocked("zapiszProfil")), // pamięć o zalogowanej osobie: imię i fakty w user_profiles
     searchKnowledge: createSearchKnowledgeTool(options.db), // baza wiedzy zalogowanej osoby: embedding pytania + match_chunks
     // Dotychczasowe narzędzia, działają bez zmian:
     // Wyszukiwanie w internecie wykonuje OpenRouter (narzędzie serwerowe), nie nasz kod.
@@ -196,7 +206,8 @@ export async function runChat(options: {
     // Każdy obraz z narzędzia liczy się do limitu wywołań osoby (poza wywołaniem samej rozmowy).
     generujObraz: createGenerujObrazTool(apiKey, async () => {
       const usage = await checkAndRecordUsage(options.user, "tool:generujObraz", IMAGE_MODEL_ID);
-      return usage.ok ? null : usage.message;
+      if (!usage.ok) return { ok: false, message: usage.message };
+      return { ok: true, run: (fn) => withUsage(usage, IMAGE_MODEL_ID, fn) };
     }),
   };
   toolNames.push(...Object.keys(tools));
@@ -332,6 +343,14 @@ ${TOOL_FAILURE_INSTRUCTIONS}` }
     chunks.push({ type: "error", errorText: "Model nie odpowiedział. Spróbuj ponownie za chwilę." });
   }
 
+  // Użycie tokenów z AI SDK: usage to suma ze WSZYSTKICH kroków rozmowy. Trafia do wiersza api_usage tego wywołania.
+  try {
+    addUsage(await result.usage);
+  } catch (error) {
+    console.error("Błąd czatu (odczyt użycia tokenów):", error instanceof Error ? error.message : "nieznany błąd");
+  }
+  setUsageModel(modelUsed);
+
   // Do sprawdzenia: tekst odpowiedzi oraz argumenty narzędzi wysyłane do przeglądarki (żeby i tamtędy nic nie wyciekło).
   const visible = chunks
     .map((chunk) => {
@@ -343,6 +362,7 @@ ${TOOL_FAILURE_INSTRUCTIONS}` }
   const leak = findBlockedOutput(visible);
   if (leak) {
     console.error(`Filtr wyjścia: odpowiedź zablokowana (powód: ${leak}).`);
+    await logSecurityEvent(options.user, "zatrzymana odpowiedź", describeBlockReason(leak));
     const start = chunks.find((chunk) => chunk.type === "start");
     const safe: UIMessageChunk[] = [
       start ?? { type: "start" },

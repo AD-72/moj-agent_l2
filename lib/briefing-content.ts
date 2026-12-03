@@ -1,4 +1,5 @@
 import { sentenceCount } from "@/lib/text-sentences";
+import { formatWarsawDateTime, warsawDay, warsawDayStartUtc } from "@/lib/warsaw-time";
 import type { NewsItem } from "@/lib/tools/wiadomosci-parse";
 
 // Reguły porannego briefingu bez dostępu do sieci i bazy (da się je testować osobno). Briefing ma trzy osobne części:
@@ -51,13 +52,11 @@ export type SourceInfo = {
   blad?: string;
 };
 
+// Funkcje czasu polskiego są teraz w lib/warsaw-time.ts (wspólne z limitem dziennym); tu zostają dla dotychczasowych importów.
+export { formatWarsawDateTime, warsawDay, warsawDayStartUtc };
+
 export const MIN_SENTENCES = 4;
 export const MAX_SENTENCES = 5;
-
-// Dzień kalendarzowy w Polsce (RRRR-MM-DD).
-export function warsawDay(date: Date): string {
-  return date.toLocaleDateString("sv-SE", { timeZone: "Europe/Warsaw" });
-}
 
 function warsawDate(iso: string): string {
   const date = new Date(iso);
@@ -65,30 +64,8 @@ function warsawDate(iso: string): string {
   return date.toLocaleDateString("pl-PL", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Warsaw" });
 }
 
-// Czas polski z dopiskiem strefy, np. „01.12.2026, 19:16 CET (czas polski)” (CET zimą, CEST latem).
-// W bazie czasy są w UTC (kolumna created_at i pola ISO w sources); to jest tylko wygląd na ekranie i w treści.
-export function formatWarsawDateTime(date: Date): string {
-  if (Number.isNaN(date.getTime())) return "nieznany czas";
-  const text = date.toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Warsaw" });
-  const zone = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Warsaw", timeZoneName: "short" })
-    .formatToParts(date)
-    .find((part) => part.type === "timeZoneName")?.value;
-  return `${text}${zone ? ` ${zone}` : ""} (czas polski)`;
-}
-
 function warsawTime(iso: string): string {
   return formatWarsawDateTime(new Date(iso));
-}
-
-// Początek dnia kalendarzowego w Polsce (RRRR-MM-DD) jako chwila w UTC. Uwzględnia zmianę czasu (zimowy/letni).
-export function warsawDayStartUtc(day: string): Date {
-  const midnightUtc = Date.parse(`${day}T00:00:00Z`);
-  const HOUR = 60 * 60 * 1000;
-  for (const offsetHours of [1, 2, 0]) {
-    const candidate = new Date(midnightUtc - offsetHours * HOUR);
-    if (warsawDay(candidate) === day && warsawDay(new Date(candidate.getTime() - 1)) !== day) return candidate;
-  }
-  return new Date(midnightUtc - HOUR);
 }
 
 function plNumber(value: number, digits = 4): string {

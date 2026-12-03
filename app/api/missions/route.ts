@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_TASK_MS } from "@/lib/agent-limits";
 import { getAuthContext } from "@/lib/auth";
+import { withUsage } from "@/lib/usage-context";
 import { checkAndRecordUsage } from "@/lib/usage-limit";
 import { buildInputSchema, firstInputProblem } from "@/lib/mission-input";
 import type { MissionResponse } from "@/lib/mission-types";
@@ -66,7 +67,8 @@ export async function POST(req: Request) {
 
   // Wspólny limit czasu całej misji oraz przerwanie, gdy przeglądarka zamknie połączenie.
   const signal = AbortSignal.any([req.signal, AbortSignal.timeout(MAX_TASK_MS)]);
-  const result = await mission.run(input.data, { apiKey, model, signal });
+  // Tokeny z AI SDK (wyszukiwanie i układanie wyniku) uzupełniają wiersz api_usage tego wywołania.
+  const result = await withUsage(usage, model, () => mission.run(input.data, { apiKey, model, signal }));
   if (!result.ok) return json({ ok: false, error: result.error }, result.status);
   // Data i godzina wykonania misji: ustawia serwer (strona pokazuje ją pod każdym wynikiem).
   const output = { ...result.output, generatedAt: new Date().toISOString() };

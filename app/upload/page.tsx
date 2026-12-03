@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { isAdmin } from "@/lib/admin";
 import { accountOf, getAuthUser } from "@/lib/auth";
+import { logSecurityEvent } from "@/lib/security-log";
 import styles from "../page.module.css";
 import Upload from "./upload";
 
@@ -31,6 +32,7 @@ async function Gate() {
   if (!user) redirect("/login");
   // Dokumenty dodaje tylko administrator (ADMIN_EMAILS). Pozostali widzą „Brak dostępu” i formularz w ogóle się nie ładuje.
   if (!isAdmin(user)) {
+    await logSecurityEvent(user, "brak dostępu", "strona /upload bez uprawnień administratora");
     return (
       <section>
         <h1 className={styles.title}>Brak dostępu</h1>

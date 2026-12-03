@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { TOOL_WRITE_BLOCKED_TEXT, findBlockedOutput } from "@/lib/output-filter";
+import { TOOL_WRITE_BLOCKED_TEXT, findBlockedOutput, type BlockReason } from "@/lib/output-filter";
 import { failure, retrievedAt } from "@/lib/tools/common";
 
 // Notatki agenta w tabeli notes (id, created_at, user_id, content). Tylko serwer.
@@ -15,7 +15,7 @@ export const NOTE_MAX_LENGTH = 500;
 const DB_ERROR = "Nie udało się połączyć z bazą notatek. Spróbuj ponownie za chwilę.";
 const PRIVATE_NOTE = "Notatki są zapisane w bazie i widzisz tylko swoje.";
 
-export async function saveNote(db: SupabaseClient, content: string) {
+export async function saveNote(db: SupabaseClient, content: string, onBlocked?: (reason: BlockReason) => Promise<void> | void) {
   const text = content.replace(/\s+/g, " ").trim();
   if (text.length === 0) return failure("Treść notatki jest pusta.");
   if (text.length > NOTE_MAX_LENGTH) {
@@ -23,7 +23,11 @@ export async function saveNote(db: SupabaseClient, content: string) {
   }
 
   // Filtr wyjścia: tekst ze znacznikiem albo fragmentem instrukcji agenta nie może zostać zapisany (lib/output-filter.ts).
-  if (findBlockedOutput(text)) return failure(TOOL_WRITE_BLOCKED_TEXT);
+  const blocked = findBlockedOutput(text);
+  if (blocked) {
+    await onBlocked?.(blocked);
+    return failure(TOOL_WRITE_BLOCKED_TEXT);
+  }
 
   // RLS: liczą się tylko notatki tej osoby.
   const counted = await db.from("notes").select("id", { count: "exact", head: true });

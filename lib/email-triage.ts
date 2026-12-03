@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { generateText, Output } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
+import { addUsage } from "@/lib/usage-context";
 import { z } from "zod";
 import { classifyAnalysisError, failureForFinishReason } from "@/lib/analysis";
 import { checkRules, headerValue, type KnowledgeContext } from "@/lib/email-triage-rules";
@@ -193,6 +194,8 @@ async function attempt(options: {
       abortSignal: options.signal,
     });
 
+    // Użycie tokenów z AI SDK (usage) trafia do wiersza api_usage tego wywołania (lib/usage-context.ts).
+    addUsage(generated.usage);
     const byFinish = failureForFinishReason(generated.finishReason);
     if (byFinish) return { ok: false, retryable: false, code: byFinish.code, message: byFinish.message };
 

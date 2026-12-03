@@ -1,6 +1,7 @@
 import "server-only";
 import { generateText, isStepCount, Output } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
+import { addUsage } from "@/lib/usage-context";
 import type { z } from "zod";
 import { MAX_AGENT_STEPS, MAX_TOOL_CALLS } from "@/lib/agent-limits";
 import { classifyAnalysisError } from "@/lib/analysis";
@@ -84,6 +85,8 @@ export async function researchWeb(options: {
       abortSignal: AbortSignal.any([options.ctx.signal, AbortSignal.timeout(RESEARCH_MS)]),
       ...DETERMINISTIC,
     });
+    // Użycie tokenów z AI SDK (usage) trafia do wiersza api_usage tego wywołania (lib/usage-context.ts).
+    addUsage(research.usage);
     const notes = research.text.trim();
     // Źródła, które dostawca faktycznie zwrócił z wyszukiwania (ze wszystkich kroków). Tylko http/https, bez duplikatów.
     const returned = [...research.steps.flatMap((step) => step.sources), ...research.sources];
@@ -131,6 +134,8 @@ export async function writeStructured<T>(options: {
         abortSignal: AbortSignal.any([options.ctx.signal, AbortSignal.timeout(WRITE_MS)]),
         ...(deterministic ? DETERMINISTIC : {}),
       });
+      // Użycie tokenów z AI SDK (usage) trafia do wiersza api_usage tego wywołania (lib/usage-context.ts).
+      addUsage(written.usage);
       if (written.finishReason === "length") {
         return failure("truncated", 502, "Odpowiedź modelu została ucięta, więc wynik jest niekompletny i nie został pokazany.");
       }

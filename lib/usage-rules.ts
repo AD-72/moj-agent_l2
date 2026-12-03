@@ -40,3 +40,45 @@ export const USAGE_UNAVAILABLE_TEXT =
 export function withinLimit(count: number, limit: number): boolean {
   return count < limit;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Dzienny limit tokenów (osobny od limitu godzinowego). Dzień liczymy od północy czasu polskiego (lib/warsaw-time.ts),
+// a tokeny to suma wejściowych i wyjściowych z wierszy api_usage tej osoby z bieżącego dnia.
+
+export const DEFAULT_DAILY_TOKEN_LIMIT = 10_000;
+
+// Próg ze zmiennej DAILY_TOKEN_LIMIT: dodatnia liczba całkowita, a gdy zmiennej nie ma albo jest błędna, 10 000.
+export function parseDailyTokenLimit(raw: string | undefined): number {
+  if (raw === undefined || raw.trim() === "") return DEFAULT_DAILY_TOKEN_LIMIT;
+  if (!/^\d{1,9}$/.test(raw.trim())) return DEFAULT_DAILY_TOKEN_LIMIT;
+  const value = Number(raw.trim());
+  return value >= 1 ? value : DEFAULT_DAILY_TOKEN_LIMIT;
+}
+
+// Liczba tokenów z wiersza (brak, ujemna albo nie-liczba = 0).
+export function tokenCount(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+export function sumTokens(rows: ReadonlyArray<{ input_tokens?: unknown; output_tokens?: unknown }>): number {
+  return rows.reduce((total, row) => total + tokenCount(row.input_tokens) + tokenCount(row.output_tokens), 0);
+}
+
+export function withinTokenLimit(used: number, limit: number): boolean {
+  return used < limit;
+}
+
+// „3 godz. 12 min” albo „45 min” (zawsze w górę do pełnej minuty, co najmniej 1 min).
+export function formatDuration(ms: number): string {
+  const totalMinutes = Math.max(1, Math.ceil(ms / 60_000));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours === 0) return `${minutes} min`;
+  return minutes === 0 ? `${hours} godz.` : `${hours} godz. ${minutes} min`;
+}
+
+export function dailyLimitMessage(limit: number, msUntilReset: number): string {
+  const duration = formatDuration(msUntilReset);
+  // „godz.” kończy się kropką, więc nie dopisujemy drugiej.
+  return `Dzienny limit ${limit.toLocaleString("pl-PL")} tokenów został wykorzystany. Odnowi się o północy czasu polskiego, za ${duration}${duration.endsWith(".") ? "" : "."}`;
+}

@@ -4,8 +4,10 @@ import { addDocument, listDocuments } from "@/lib/knowledge-store";
 import type { ImportEvent } from "@/lib/knowledge-types";
 import { ADMIN_ONLY_TEXT, isAdmin } from "@/lib/admin";
 import { getAuthContext } from "@/lib/auth";
+import { withUsage } from "@/lib/usage-context";
 import { checkAndRecordUsage } from "@/lib/usage-limit";
 import { checkDocumentText } from "@/lib/input-guard";
+import { logSecurityEvent } from "@/lib/security-log";
 
 function text(body: string, status: number) {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -37,7 +39,10 @@ export async function GET() {
     return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   }
   // Dokumenty zarządza tylko administrator (ADMIN_EMAILS): sprawdza to serwer na podstawie zweryfikowanej sesji.
-  if (!isAdmin(auth.user)) return text(ADMIN_ONLY_TEXT, 403);
+  if (!isAdmin(auth.user)) {
+    await logSecurityEvent(auth.user, "brak dostępu", "GET /api/knowledge bez uprawnień administratora");
+    return text(ADMIN_ONLY_TEXT, 403);
+  }
   try {
     return Response.json({ enabled: true, documents: await listDocuments(auth.db) }, { headers: noStore });
   } catch (error) {
@@ -56,7 +61,10 @@ export async function POST(req: Request) {
     return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   }
   // Dokumenty zarządza tylko administrator (ADMIN_EMAILS): sprawdza to serwer na podstawie zweryfikowanej sesji.
-  if (!isAdmin(auth.user)) return text(ADMIN_ONLY_TEXT, 403);
+  if (!isAdmin(auth.user)) {
+    await logSecurityEvent(auth.user, "brak dostępu", "POST /api/knowledge bez uprawnień administratora");
+    return text(ADMIN_ONLY_TEXT, 403);
+  }
 
   // Limit wywołań na osobę (lib/usage-limit.ts): zaraz po sprawdzeniu logowania, przed walidacją. Odrzucona potem prośba też zużywa limit.
   const usage = await checkAndRecordUsage(auth.user, "/api/knowledge", process.env.OPENROUTER_EMBEDDING_MODEL);
@@ -79,7 +87,11 @@ export async function POST(req: Request) {
 
   // Dokument ze zwrotem manipulacji albo z poleceniem do asystenta AI nie jest zapisywany (lib/input-guard-phrases.ts).
   const guard = checkDocumentText(parsed.data.tytul, parsed.data.tresc);
-  if (!guard.ok) return text(guard.message, 400);
+  if (!guard.ok) {
+    // Zdarzenie bezpieczeństwa: tylko powód (kategoria), bez treści dokumentu.
+    await logSecurityEvent(auth.user, "odrzucony dokument", guard.reason);
+    return text(guard.message, 400);
+  }
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -92,7 +104,9 @@ export async function POST(req: Request) {
         }
       };
       try {
-        const result = await addDocument(
+        // Tokeny embeddingów (AI SDK) uzupełniają wiersz api_usage tego wywołania, zanim odpowiedź zostanie zamknięta.
+        const result = await withUsage(usage, process.env.OPENROUTER_EMBEDDING_MODEL, () =>
+          addDocument(
           auth.db,
           {
             title: parsed.data.tytul,
@@ -101,7 +115,7 @@ export async function POST(req: Request) {
             split: parsed.data.podzial === "kawalki" ? "fixed" : "paragraphs",
           },
           (info) => send({ type: "stage", stage: info.stage, fragmenty: info.chunks }),
-        );
+        ));
         if (result.ok) {
           send({ type: "done", tytul: result.title, fragmenty: result.chunks, uzupelnione: result.backfilled, zastapiono: result.replaced });
         } else if (result.exists) {

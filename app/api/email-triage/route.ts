@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth";
+import { withUsage } from "@/lib/usage-context";
 import { checkAndRecordUsage } from "@/lib/usage-limit";
 import { runTriage } from "@/lib/email-triage";
 import { MAX_EMAILS, MAX_TOTAL_LENGTH, splitEmails } from "@/lib/email-triage-shared";
@@ -60,6 +61,7 @@ export async function POST(req: Request) {
   }
 
   // Karty wracają ułożone od najwyższego priorytetu, z podsumowaniem liczby maili w każdym priorytecie.
-  const { items, summary } = await runTriage({ mails, db: auth.db, apiKey, model, signal: req.signal });
+  // Tokeny ze wszystkich maili (AI SDK) uzupełniają jeden wiersz api_usage tego wywołania.
+  const { items, summary } = await withUsage(usage, model, () => runTriage({ mails, db: auth.db, apiKey, model, signal: req.signal }));
   return Response.json({ ok: true, items, summary }, { headers: { "Cache-Control": "no-store" } });
 }

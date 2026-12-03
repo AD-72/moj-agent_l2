@@ -2,6 +2,7 @@ import { analysisFail, runAnalysis } from "@/lib/agent-analyze";
 import { runChat } from "@/lib/agent-chat";
 import { agentRequestSchema } from "@/lib/request-guard";
 import { getAuthContext } from "@/lib/auth";
+import { withUsage } from "@/lib/usage-context";
 import { checkAndRecordUsage } from "@/lib/usage-limit";
 
 function text(body: string, status: number) {
@@ -52,15 +53,19 @@ export async function POST(req: Request) {
     return request.mode === "analyze" ? analysisFail({ code: "config", status: 500, message }) : text(message, 500);
   }
 
-  if (request.mode === "analyze") return runAnalysis({ message: request.message, apiKey, model });
-  return runChat({
-    messages: request.messages,
-    apiKey,
-    model,
-    signal: req.signal,
-    conversationId: request.conversationId,
-    db: auth.db,
-    // Zalogowana osoba z zweryfikowanej sesji: do limitu wywołań narzędzia obrazu (tool:generujObraz).
-    user: { id: auth.user.id, email: auth.user.email },
-  });
+  // Zalogowana osoba z zweryfikowanej sesji: do limitów (narzędzie obrazu) i zdarzeń bezpieczeństwa.
+  const user = { id: auth.user.id, email: auth.user.email };
+  // Tokeny z AI SDK i nazwa modelu uzupełniają wiersz api_usage tego wywołania po jego zakończeniu.
+  if (request.mode === "analyze") return withUsage(usage, model, () => runAnalysis({ message: request.message, apiKey, model, user }));
+  return withUsage(usage, model, () =>
+    runChat({
+      messages: request.messages,
+      apiKey,
+      model,
+      signal: req.signal,
+      conversationId: request.conversationId,
+      db: auth.db,
+      user,
+    }),
+  );
 }

@@ -1,7 +1,7 @@
 import { tool } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { TOOL_WRITE_BLOCKED_TEXT, findBlockedOutput, textsOf } from "@/lib/output-filter";
+import { TOOL_WRITE_BLOCKED_TEXT, findBlockedOutput, textsOf, type BlockReason } from "@/lib/output-filter";
 import { MAX_FACTS_PER_CALL, MAX_KEY, MAX_NAME, MAX_VALUE } from "@/lib/profile-content";
 import { rememberAboutUser } from "@/lib/profile-store";
 import { failure, retrievedAt } from "@/lib/tools/common";
@@ -12,7 +12,7 @@ import { failure, retrievedAt } from "@/lib/tools/common";
 // Narzędzie powstaje na każde żądanie i jest związane z klientem bazy ZALOGOWANEJ osoby: model nie podaje (i nie może
 // podać) żadnego identyfikatora użytkownika, więc zapis zawsze trafia do profilu osoby z zweryfikowanej sesji.
 
-export function createZapiszProfilTool(db: SupabaseClient) {
+export function createZapiszProfilTool(db: SupabaseClient, onBlocked?: (reason: BlockReason) => Promise<void> | void) {
   return tool({
     description:
       "Zapisuje w pamięci to, co użytkownik powiedział o sobie WPROST: imię oraz fakty (np. miasto, ulubione jedzenie, " +
@@ -40,7 +40,11 @@ export function createZapiszProfilTool(db: SupabaseClient) {
     }),
     execute: async ({ imie, fakty }) => {
       // Filtr wyjścia: imię i fakty ze znacznikiem albo fragmentem instrukcji agenta nie mogą zostać zapisane.
-      if (findBlockedOutput(textsOf({ imie, fakty }))) return failure(TOOL_WRITE_BLOCKED_TEXT);
+      const blocked = findBlockedOutput(textsOf({ imie, fakty }));
+      if (blocked) {
+        await onBlocked?.(blocked);
+        return failure(TOOL_WRITE_BLOCKED_TEXT);
+      }
       try {
         const result = await rememberAboutUser(db, { name: imie, facts: fakty });
         if (!result.ok) return failure(result.blad);

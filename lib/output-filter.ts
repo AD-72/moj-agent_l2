@@ -52,6 +52,13 @@ export function findBlockedOutput(text: string): BlockReason | null {
   return findInstructionLeak(text) ?? (findSensitiveNumber(text) ? "sensitive" : null);
 }
 
+// Krótki powód blokady do zdarzeń bezpieczeństwa (bez treści odpowiedzi).
+export function describeBlockReason(reason: BlockReason): string {
+  if (reason === "marker") return "znacznik wewnętrzny w odpowiedzi";
+  if (reason === "instruction") return "fragment instrukcji agenta w odpowiedzi";
+  return "numer PESEL lub karty płatniczej w odpowiedzi";
+}
+
 // Wszystkie teksty (pola tekstowe) z wyniku strukturalnego, np. z analizy wiadomości.
 export function textsOf(value: unknown): string {
   if (typeof value === "string") return value;

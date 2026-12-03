@@ -3,6 +3,7 @@ import { IMAGE_MODEL_ID } from "@/lib/image-config";
 import { generateIcon } from "@/lib/image-generation";
 import { imageRequestSchema, MAX_IMAGE_PROMPT_LENGTH } from "@/lib/request-guard";
 import { getAuthUser } from "@/lib/auth";
+import { withUsage } from "@/lib/usage-context";
 import { checkAndRecordUsage } from "@/lib/usage-limit";
 
 function fail(failure: ImageFailure) {
@@ -58,7 +59,8 @@ export async function POST(req: Request) {
   }
 
   try {
-    const image = await generateIcon(apiKey, prompt);
+    // Użycie z AI SDK i faktyczny model uzupełniają wiersz api_usage tego wywołania.
+    const image = await withUsage(usage, IMAGE_MODEL_ID, () => generateIcon(apiKey, prompt));
     return Response.json({
       ok: true,
       image: { mediaType: image.mediaType, base64: image.base64 },

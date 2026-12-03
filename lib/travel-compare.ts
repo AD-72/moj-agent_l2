@@ -1,5 +1,6 @@
 import { generateText, Output } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
+import { addUsage } from "@/lib/usage-context";
 import { z } from "zod";
 import { classifyAnalysisError, failureForFinishReason } from "@/lib/analysis";
 import { TRAVEL_COMPARE_INSTRUCTIONS } from "@/lib/system-prompt";
@@ -84,6 +85,8 @@ export async function runTravelComparison(options: {
         : AbortSignal.timeout(TIMEOUT_MS),
     });
 
+    // Użycie tokenów z AI SDK (usage) trafia do wiersza api_usage tego wywołania (lib/usage-context.ts).
+    addUsage(result.usage);
     const byFinish = failureForFinishReason(result.finishReason);
     if (byFinish) return { ok: false, error: byFinish.message };
 

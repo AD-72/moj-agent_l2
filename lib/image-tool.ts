@@ -23,8 +23,11 @@ export function imageToolModelText(output: unknown): string {
   return ok ? "obraz wygenerowany" : "nie udało się wygenerować obrazu (powód widzi użytkownik w rozmowie)";
 }
 
-// beforeCall: sprawdzenie limitu wywołań (lib/usage-limit.ts) przed każdym obrazem; zwraca komunikat po polsku, gdy limit jest wyczerpany.
-export function createGenerujObrazTool(apiKey: string, beforeCall?: () => Promise<string | null>) {
+// Wynik sprawdzenia limitów (lib/usage-limit.ts) przed każdym obrazem: `run` wykonuje generowanie tak, żeby użycie trafiło do wiersza
+// api_usage tego obrazu; przy wyczerpanym limicie `message` to komunikat po polsku.
+export type ImageGate = { ok: true; run: <T>(fn: () => Promise<T>) => Promise<T> } | { ok: false; message: string };
+
+export function createGenerujObrazTool(apiKey: string, beforeCall?: () => Promise<ImageGate>) {
   return tool({
     description:
       "Generuje prostą ikonkę (jedna linia, kolory Pracowni z Oknem na Świat, pogodny nastrój) na podstawie krótkiego opisu tematu. " +
@@ -37,10 +40,11 @@ export function createGenerujObrazTool(apiKey: string, beforeCall?: () => Promis
     execute: async ({ description }, { abortSignal }): Promise<ImageToolOutput> => {
       const subject = description.trim();
       if (subject.length === 0) return { ok: false, error: "Opis obrazu jest pusty." };
-      const blocked = await beforeCall?.();
-      if (blocked) return { ok: false, error: blocked };
+      const gate = await beforeCall?.();
+      if (gate && !gate.ok) return { ok: false, error: gate.message };
       try {
-        const image = await generateIcon(apiKey, subject, abortSignal);
+        const generate = () => generateIcon(apiKey, subject, abortSignal);
+        const image = gate ? await gate.run(generate) : await generate();
         return { ok: true, ...image };
       } catch (error) {
         console.error("Błąd narzędzia generujObraz:", error);

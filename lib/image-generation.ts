@@ -6,6 +6,7 @@ import type { ModelSource } from "@/lib/model-source";
 import { buildImageRequest, IMAGE_MODEL_ID } from "@/lib/image-config";
 import { ImageFormatError } from "@/lib/image-errors";
 import { isAllowedImageType, type AllowedImageType } from "@/lib/image-validation";
+import { addUsage, setUsageModel } from "@/lib/usage-context";
 
 export const IMAGE_TIMEOUT_MS = 90_000;
 
@@ -35,6 +36,8 @@ export async function generateIcon(apiKey: string, subject: string, signal?: Abo
     abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
 
+  // Użycie z AI SDK (jeśli dostawca je zwraca) trafia do wiersza api_usage tego wywołania.
+  addUsage(result.usage);
   const image = result.image;
   if (!isAllowedImageType(image.mediaType)) throw new ImageFormatError(image.mediaType);
 
@@ -50,6 +53,7 @@ export async function generateIcon(apiKey: string, subject: string, signal?: Abo
       modelSource = "generation";
     }
   }
+  setUsageModel(modelId ?? IMAGE_MODEL_ID);
   return {
     mediaType: image.mediaType,
     base64: image.base64,

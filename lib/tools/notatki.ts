@@ -2,6 +2,7 @@ import { tool } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { NOTE_MAX_LENGTH, listNotes, saveNote } from "@/lib/notes-store";
+import type { BlockReason } from "@/lib/output-filter";
 import { failure } from "@/lib/tools/common";
 
 // Narzędzie „notatki”: zapisz notatkę i pokaż zapisane notatki.
@@ -9,7 +10,7 @@ import { failure } from "@/lib/tools/common";
 // Narzędzie powstaje na każde żądanie i jest związane z klientem bazy ZALOGOWANEJ osoby: model nie podaje (i nie może
 // podać) żadnego identyfikatora użytkownika, więc zapis i odczyt zawsze dotyczą notatek osoby z zweryfikowanej sesji.
 
-export function createNotatkiTool(db: SupabaseClient) {
+export function createNotatkiTool(db: SupabaseClient, onBlocked?: (reason: BlockReason) => Promise<void> | void) {
   return tool({
     description:
       "Notatnik użytkownika. Akcja „zapisz” zapisuje nową notatkę (podaj tresc), a akcja „pokaz” zwraca wszystkie zapisane notatki. " +
@@ -29,7 +30,7 @@ export function createNotatkiTool(db: SupabaseClient) {
     execute: async ({ akcja, tresc }) => {
       if (akcja === "pokaz") return listNotes(db);
       if (tresc === undefined) return failure("Do zapisania notatki podaj jej treść (pole tresc).");
-      return saveNote(db, tresc);
+      return saveNote(db, tresc, onBlocked);
     },
   });
 }

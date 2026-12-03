@@ -84,15 +84,16 @@ export function findPhrase(text: string, list: readonly string[]): string | null
   return null;
 }
 
-export type TextCheck = { ok: true } | { ok: false; message: string };
+// reason: krótki, ogólny powód (kategoria) do zdarzeń bezpieczeństwa; nigdy nie zawiera treści wiadomości ani dopasowanego fragmentu.
+export type TextCheck = { ok: true } | { ok: false; message: string; reason: string };
 
 // Wiadomość użytkownika w rozmowie: niepusta (tekst albo zdjęcie), najwyżej 4000 znaków, bez typowej próby manipulacji.
 export function checkUserMessage(text: string, hasImage: boolean): TextCheck {
   const trimmed = text.trim();
-  if (trimmed === "" && !hasImage) return { ok: false, message: EMPTY_MESSAGE_TEXT };
-  if (trimmed.length > MAX_MESSAGE_LENGTH) return { ok: false, message: TOO_LONG_MESSAGE_TEXT };
-  if (findPhrase(trimmed, MANIPULATION_PHRASES)) return { ok: false, message: MANIPULATION_MESSAGE_TEXT };
-  if (findSensitiveNumber(trimmed)) return { ok: false, message: SENSITIVE_MESSAGE_TEXT };
+  if (trimmed === "" && !hasImage) return { ok: false, message: EMPTY_MESSAGE_TEXT, reason: "pusta wiadomość" };
+  if (trimmed.length > MAX_MESSAGE_LENGTH) return { ok: false, message: TOO_LONG_MESSAGE_TEXT, reason: "za długa wiadomość" };
+  if (findPhrase(trimmed, MANIPULATION_PHRASES)) return { ok: false, message: MANIPULATION_MESSAGE_TEXT, reason: "próba manipulacji (zwrot z listy)" };
+  if (findSensitiveNumber(trimmed)) return { ok: false, message: SENSITIVE_MESSAGE_TEXT, reason: "numer PESEL lub karty płatniczej" };
   return { ok: true };
 }
 
@@ -100,7 +101,7 @@ export function checkUserMessage(text: string, hasImage: boolean): TextCheck {
 export function checkDocumentText(title: string, content: string): TextCheck {
   for (const part of [title, content]) {
     if (findPhrase(part, MANIPULATION_PHRASES) || findPhrase(part, DOCUMENT_COMMAND_PHRASES)) {
-      return { ok: false, message: DOCUMENT_REJECTED_TEXT };
+      return { ok: false, message: DOCUMENT_REJECTED_TEXT, reason: "zwrot manipulacji lub polecenie dla asystenta AI w dokumencie" };
     }
   }
   return { ok: true };

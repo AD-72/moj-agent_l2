@@ -42,6 +42,11 @@ export default function Workspace({ conversationId, account, isAdmin }: { conver
               Baza wiedzy
             </Link>
           )}
+          {isAdmin && (
+            <Link href="/admin/security" className={styles.headerLink}>
+              Bezpieczeństwo
+            </Link>
+          )}
           <Link href="/dashboard" className={styles.headerLink}>
             Asystent podróży
           </Link>

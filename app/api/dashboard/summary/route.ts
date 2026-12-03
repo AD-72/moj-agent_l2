@@ -1,5 +1,6 @@
 import { runTravelSummary, travelSummaryRequestSchema } from "@/lib/travel-summary";
 import { getAuthUser } from "@/lib/auth";
+import { withUsage } from "@/lib/usage-context";
 import { checkAndRecordUsage } from "@/lib/usage-limit";
 
 function text(body: string, status: number) {
@@ -38,5 +39,6 @@ export async function POST(req: Request) {
     );
   }
 
-  return Response.json(await runTravelSummary({ request: parsed.data, apiKey, model, signal: req.signal }));
+  // Tokeny z AI SDK uzupełniają wiersz api_usage tego wywołania.
+  return Response.json(await withUsage(usage, model, () => runTravelSummary({ request: parsed.data, apiKey, model, signal: req.signal })));
 }
