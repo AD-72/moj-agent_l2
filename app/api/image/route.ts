@@ -1,7 +1,9 @@
 import { classifyImageError, type ImageFailure } from "@/lib/image-errors";
+import { IMAGE_MODEL_ID } from "@/lib/image-config";
 import { generateIcon } from "@/lib/image-generation";
 import { imageRequestSchema, MAX_IMAGE_PROMPT_LENGTH } from "@/lib/request-guard";
 import { getAuthUser } from "@/lib/auth";
+import { checkAndRecordUsage } from "@/lib/usage-limit";
 
 function fail(failure: ImageFailure) {
   return Response.json({ ok: false, error: { code: failure.code, message: failure.message } }, { status: failure.status });
@@ -12,12 +14,17 @@ function fail(failure: ImageFailure) {
 // ze wspólnego lib/image-generation.ts.)
 export async function POST(req: Request) {
   // Sesja jest sprawdzana PRZED jakimkolwiek wywołaniem OpenRouter.
-  if (!(await getAuthUser())) {
+  const user = await getAuthUser();
+  if (!user) {
     return Response.json(
       { ok: false, error: { code: "unauthorized", message: "Brak dostępu lub sesja wygasła. Zaloguj się ponownie." } },
       { status: 401 },
     );
   }
+
+  // Limit wywołań na osobę (lib/usage-limit.ts): zaraz po sprawdzeniu logowania, przed walidacją. Odrzucona potem prośba też zużywa limit.
+  const usage = await checkAndRecordUsage(user, "/api/image", IMAGE_MODEL_ID);
+  if (!usage.ok) return fail({ code: "rate_limited", status: usage.status, message: usage.message });
 
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {

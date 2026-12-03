@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth";
+import { checkAndRecordUsage } from "@/lib/usage-limit";
 import { runTriage } from "@/lib/email-triage";
 import { MAX_EMAILS, MAX_TOTAL_LENGTH, splitEmails } from "@/lib/email-triage-shared";
 
@@ -21,6 +22,10 @@ export async function POST(req: Request) {
   if (!auth) {
     return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   }
+
+  // Limit wywołań na osobę (lib/usage-limit.ts): zaraz po sprawdzeniu logowania, przed walidacją. Odrzucona potem prośba też zużywa limit.
+  const usage = await checkAndRecordUsage(auth.user, "/api/email-triage", process.env.OPENROUTER_MODEL);
+  if (!usage.ok) return text(usage.message, usage.status);
 
   // Większe żądania odrzucamy bez czytania (do 4 bajtów na znak w UTF-8).
   if (Number(req.headers.get("content-length") ?? 0) > MAX_TOTAL_LENGTH * 4 + 1000) {

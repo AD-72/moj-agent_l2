@@ -1,6 +1,7 @@
 import { generateText, Output } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { analysisSchema, classifyAnalysisError, extractAnalysis, type AnalysisFailure } from "@/lib/analysis";
+import { OUTPUT_BLOCKED_TEXT, findInstructionLeak, textsOf } from "@/lib/output-filter";
 import { MAX_MESSAGE_LENGTH } from "@/lib/request-guard";
 import { ANALYSIS_INSTRUCTIONS } from "@/lib/system-prompt";
 
@@ -50,6 +51,12 @@ export async function runAnalysis(options: { message: string; apiKey: string; mo
     if (!checked.ok) {
       console.error("Analiza: wynik odrzucony przy walidacji serwera:", checked.failure.message);
       return analysisFail(checked.failure);
+    }
+    // Filtr wyjścia: wynik ze znacznikiem albo fragmentem instrukcji agenta nie trafia do przeglądarki (lib/output-filter.ts).
+    const leak = findInstructionLeak(textsOf(checked.data));
+    if (leak) {
+      console.error(`Filtr wyjścia (analiza): wynik zablokowany (powód: ${leak}).`);
+      return analysisFail({ code: "blocked", status: 422, message: OUTPUT_BLOCKED_TEXT });
     }
     return Response.json({ ok: true, result: checked.data });
   } catch (error) {

@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { TOOL_WRITE_BLOCKED_TEXT, findInstructionLeak, textsOf } from "@/lib/output-filter";
 import { MAX_FACTS_PER_CALL, MAX_KEY, MAX_NAME, MAX_VALUE } from "@/lib/profile-content";
 import { rememberAboutUser } from "@/lib/profile-store";
 import { failure, retrievedAt } from "@/lib/tools/common";
@@ -38,6 +39,8 @@ export function createZapiszProfilTool(db: SupabaseClient) {
         .describe("Fakty o użytkowniku jako pary nazwa–wartość."),
     }),
     execute: async ({ imie, fakty }) => {
+      // Filtr wyjścia: imię i fakty ze znacznikiem albo fragmentem instrukcji agenta nie mogą zostać zapisane.
+      if (findInstructionLeak(textsOf({ imie, fakty }))) return failure(TOOL_WRITE_BLOCKED_TEXT);
       try {
         const result = await rememberAboutUser(db, { name: imie, facts: fakty });
         if (!result.ok) return failure(result.blad);

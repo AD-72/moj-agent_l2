@@ -12,7 +12,8 @@ import styles from "./page.module.css";
 
 type Mode = "chat" | "analysis";
 
-export default function Workspace({ conversationId, account }: { conversationId?: string; account: AccountInfo }) {
+// isAdmin: tylko administrator (ADMIN_EMAILS) widzi link do dodawania dokumentów; serwer i tak sprawdza to w endpoincie i na stronie.
+export default function Workspace({ conversationId, account, isAdmin }: { conversationId?: string; account: AccountInfo; isAdmin: boolean }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("chat");
 
@@ -36,9 +37,11 @@ export default function Workspace({ conversationId, account }: { conversationId?
           <Link href="/profile" className={styles.headerLink}>
             Profil
           </Link>
-          <Link href="/upload" className={styles.headerLink}>
-            Baza wiedzy
-          </Link>
+          {isAdmin && (
+            <Link href="/upload" className={styles.headerLink}>
+              Baza wiedzy
+            </Link>
+          )}
           <Link href="/dashboard" className={styles.headerLink}>
             Asystent podróży
           </Link>

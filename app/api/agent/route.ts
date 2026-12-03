@@ -2,6 +2,7 @@ import { analysisFail, runAnalysis } from "@/lib/agent-analyze";
 import { runChat } from "@/lib/agent-chat";
 import { agentRequestSchema } from "@/lib/request-guard";
 import { getAuthContext } from "@/lib/auth";
+import { checkAndRecordUsage } from "@/lib/usage-limit";
 
 function text(body: string, status: number) {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -29,6 +30,12 @@ export async function POST(req: Request) {
   // Błędy w trybie analizy zwracamy jako JSON (tak je czyta interfejs analizy), pozostałe jako tekst.
   const wantsJson = typeof raw === "object" && raw !== null && (raw as { mode?: unknown }).mode === "analyze";
 
+  // Limit wywołań na osobę (lib/usage-limit.ts): zaraz po sprawdzeniu logowania, przed walidacją. Odrzucona potem prośba też zużywa limit.
+  const usage = await checkAndRecordUsage(auth.user, wantsJson ? "/api/agent:analyze" : "/api/agent:chat", process.env.OPENROUTER_MODEL);
+  if (!usage.ok) {
+    return wantsJson ? analysisFail({ code: "rate_limited", status: usage.status, message: usage.message }) : text(usage.message, usage.status);
+  }
+
   const parsed = agentRequestSchema.safeParse(raw);
   if (!parsed.success) {
     const message =
@@ -53,5 +60,7 @@ export async function POST(req: Request) {
     signal: req.signal,
     conversationId: request.conversationId,
     db: auth.db,
+    // Zalogowana osoba z zweryfikowanej sesji: do limitu wywołań narzędzia obrazu (tool:generujObraz).
+    user: { id: auth.user.id, email: auth.user.email },
   });
 }

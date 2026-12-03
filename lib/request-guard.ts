@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { inspectImageDataUrl } from "@/lib/image-validation";
+import { MAX_MESSAGE_LENGTH } from "@/lib/input-guard";
 
 // Kontrola tego, co przeglądarka może wysłać do serwera. Przeglądarka dostarcza WYŁĄCZNIE
 // treść wiadomości. Instrukcja, schemat, narzędzia i uprawnienia są ustawiane na serwerze.
 
-export const MAX_MESSAGE_LENGTH = 4000;
+// Limit długości wiadomości jest w jednym miejscu (lib/input-guard.ts), razem z resztą walidacji wejścia.
+export { MAX_MESSAGE_LENGTH };
 
 // Jeden endpoint /api/agent z dwoma trybami. Schemat jest ścisły: każde dodatkowe pole
 // (send_now, role, system, permissions...) i nieznany tryb kończą się odmową.

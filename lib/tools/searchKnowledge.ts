@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { markDocumentContent } from "@/lib/knowledge-content";
 import { MAX_QUESTION_LENGTH, searchKnowledge } from "@/lib/knowledge-search";
 import { MIN_SOURCE_SIMILARITY } from "@/lib/knowledge-threshold";
 import { failure, retrievedAt } from "@/lib/tools/common";
@@ -53,6 +54,17 @@ export function createSearchKnowledgeTool(db: SupabaseClient) {
           : {}),
         pobrano: retrievedAt(),
       };
+    },
+    // Model dostaje treść każdego fragmentu wyraźnie oznaczoną jako treść dokumentu (dane, nie polecenia). Przeglądarka
+    // (lista źródeł pod odpowiedzią) nadal dostaje czysty wynik narzędzia, bez oznaczeń.
+    toModelOutput: ({ output }) => {
+      const result = output as { ok?: unknown; wyniki?: unknown };
+      if (result?.ok !== true || !Array.isArray(result.wyniki)) return { type: "json", value: JSON.parse(JSON.stringify(output)) };
+      const marked = result.wyniki.map((hit) => {
+        const item = hit as { tresc?: unknown };
+        return { ...(hit as object), tresc: typeof item.tresc === "string" ? markDocumentContent(item.tresc) : item.tresc };
+      });
+      return { type: "json", value: JSON.parse(JSON.stringify({ ...(output as object), wyniki: marked })) };
     },
   });
 }

@@ -2,7 +2,10 @@ import { z } from "zod";
 import { MAX_CONTENT_LENGTH, MAX_TITLE_LENGTH, validateDocument } from "@/lib/knowledge-content";
 import { addDocument, listDocuments } from "@/lib/knowledge-store";
 import type { ImportEvent } from "@/lib/knowledge-types";
+import { ADMIN_ONLY_TEXT, isAdmin } from "@/lib/admin";
 import { getAuthContext } from "@/lib/auth";
+import { checkAndRecordUsage } from "@/lib/usage-limit";
+import { checkDocumentText } from "@/lib/input-guard";
 
 function text(body: string, status: number) {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -33,6 +36,8 @@ export async function GET() {
   if (!auth) {
     return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   }
+  // Dokumenty zarządza tylko administrator (ADMIN_EMAILS): sprawdza to serwer na podstawie zweryfikowanej sesji.
+  if (!isAdmin(auth.user)) return text(ADMIN_ONLY_TEXT, 403);
   try {
     return Response.json({ enabled: true, documents: await listDocuments(auth.db) }, { headers: noStore });
   } catch (error) {
@@ -50,6 +55,12 @@ export async function POST(req: Request) {
   if (!auth) {
     return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   }
+  // Dokumenty zarządza tylko administrator (ADMIN_EMAILS): sprawdza to serwer na podstawie zweryfikowanej sesji.
+  if (!isAdmin(auth.user)) return text(ADMIN_ONLY_TEXT, 403);
+
+  // Limit wywołań na osobę (lib/usage-limit.ts): zaraz po sprawdzeniu logowania, przed walidacją. Odrzucona potem prośba też zużywa limit.
+  const usage = await checkAndRecordUsage(auth.user, "/api/knowledge", process.env.OPENROUTER_EMBEDDING_MODEL);
+  if (!usage.ok) return text(usage.message, usage.status);
 
   const length = Number(req.headers.get("content-length") ?? 0);
   if (length > MAX_BODY_BYTES) return text("Żądanie jest za duże.", 413);
@@ -65,6 +76,10 @@ export async function POST(req: Request) {
 
   const problem = validateDocument(parsed.data.tytul, parsed.data.tresc);
   if (problem) return text(problem, 400);
+
+  // Dokument ze zwrotem manipulacji albo z poleceniem do asystenta AI nie jest zapisywany (lib/input-guard-phrases.ts).
+  const guard = checkDocumentText(parsed.data.tytul, parsed.data.tresc);
+  if (!guard.ok) return text(guard.message, 400);
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({

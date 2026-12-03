@@ -1,5 +1,6 @@
 import { runTravelComparison, travelCompareRequestSchema } from "@/lib/travel-compare";
 import { getAuthUser } from "@/lib/auth";
+import { checkAndRecordUsage } from "@/lib/usage-limit";
 
 function text(body: string, status: number) {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -8,9 +9,14 @@ function text(body: string, status: number) {
 // Tryb „Porównaj”: agent poleca jedno z dwóch miast na podstawie danych z kart. Wywołuje model.
 export async function POST(req: Request) {
   // Sesja jest sprawdzana PRZED wszystkim innym, w tym przed odczytem treści i wywołaniem modelu.
-  if (!(await getAuthUser())) {
+  const user = await getAuthUser();
+  if (!user) {
     return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   }
+
+  // Limit wywołań na osobę (lib/usage-limit.ts): zaraz po sprawdzeniu logowania, przed walidacją. Odrzucona potem prośba też zużywa limit.
+  const usage = await checkAndRecordUsage(user, "/api/dashboard/compare", process.env.OPENROUTER_MODEL);
+  if (!usage.ok) return text(usage.message, usage.status);
 
   let raw: unknown;
   try {

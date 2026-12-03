@@ -23,7 +23,8 @@ export function imageToolModelText(output: unknown): string {
   return ok ? "obraz wygenerowany" : "nie udało się wygenerować obrazu (powód widzi użytkownik w rozmowie)";
 }
 
-export function createGenerujObrazTool(apiKey: string) {
+// beforeCall: sprawdzenie limitu wywołań (lib/usage-limit.ts) przed każdym obrazem; zwraca komunikat po polsku, gdy limit jest wyczerpany.
+export function createGenerujObrazTool(apiKey: string, beforeCall?: () => Promise<string | null>) {
   return tool({
     description:
       "Generuje prostą ikonkę (jedna linia, kolory Pracowni z Oknem na Świat, pogodny nastrój) na podstawie krótkiego opisu tematu. " +
@@ -36,6 +37,8 @@ export function createGenerujObrazTool(apiKey: string) {
     execute: async ({ description }, { abortSignal }): Promise<ImageToolOutput> => {
       const subject = description.trim();
       if (subject.length === 0) return { ok: false, error: "Opis obrazu jest pusty." };
+      const blocked = await beforeCall?.();
+      if (blocked) return { ok: false, error: blocked };
       try {
         const image = await generateIcon(apiKey, subject, abortSignal);
         return { ok: true, ...image };

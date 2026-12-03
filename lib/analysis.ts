@@ -29,6 +29,8 @@ export type AnalysisErrorCode =
   | "provider_error" // błąd dostawcy (klucz, środki, limity, awaria)
   | "timeout"
   | "bad_request"
+  | "blocked" // odpowiedź zablokowana przez filtr wyjścia (lib/output-filter.ts)
+  | "rate_limited" // limit wywołań na godzinę (lib/usage-limit.ts)
   | "config";
 
 export type AnalysisFailure = { code: AnalysisErrorCode; message: string; status: number };

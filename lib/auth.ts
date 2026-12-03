@@ -3,7 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AccountInfo } from "@/lib/account-types";
 import { createClient } from "@/lib/supabase/server";
 
-export type AuthUser = { id: string; email: string; name: string; avatarUrl: string };
+// emailVerified: adres e-mail jest potwierdzony (potrzebne do uprawnień administratora, patrz lib/admin.ts).
+export type AuthUser = { id: string; email: string; name: string; avatarUrl: string; emailVerified: boolean };
 
 // Pierwszy niepusty tekst z danych konta (user_metadata) pod jedną z podanych nazw pól.
 function pickString(meta: Record<string, unknown> | undefined, ...keys: string[]): string {
@@ -54,7 +55,10 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     const { data, error } = await supabase.auth.getUser();
     if (error || !data.user?.id) return null;
     const { name, avatarUrl } = accountFields(data.user.user_metadata);
-    return { user: { id: data.user.id, email: data.user.email ?? "", name, avatarUrl }, db: supabase };
+    return {
+      user: { id: data.user.id, email: data.user.email ?? "", name, avatarUrl, emailVerified: Boolean(data.user.email_confirmed_at) },
+      db: supabase,
+    };
   } catch {
     return null;
   }

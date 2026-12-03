@@ -1,4 +1,5 @@
 import { deleteDocument } from "@/lib/knowledge-store";
+import { ADMIN_ONLY_TEXT, isAdmin } from "@/lib/admin";
 import { getAuthContext } from "@/lib/auth";
 
 function text(body: string, status: number) {
@@ -15,6 +16,8 @@ export async function DELETE(_req: Request, ctx: RouteContext<"/api/knowledge/[i
   if (!auth) {
     return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   }
+  // Dokumenty zarządza tylko administrator (ADMIN_EMAILS): sprawdza to serwer na podstawie zweryfikowanej sesji.
+  if (!isAdmin(auth.user)) return text(ADMIN_ONLY_TEXT, 403);
 
   const { id } = await ctx.params;
   if (!ID.test(id)) return text("Nieprawidłowy identyfikator dokumentu.", 400);

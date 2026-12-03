@@ -1,4 +1,4 @@
-import { convertToModelMessages, isStepCount, streamText } from "ai";
+import { convertToModelMessages, createUIMessageStreamResponse, isStepCount, streamText, type UIMessageChunk } from "ai";
 import { MAX_AGENT_STEPS, MAX_TASK_MS, MAX_TOOL_CALLS, type StopReason } from "@/lib/agent-limits";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
@@ -16,6 +16,10 @@ import { formatProfileForInstructions } from "@/lib/profile-content";
 import { loadProfile } from "@/lib/profile-store";
 import { createGenerujObrazTool } from "@/lib/image-tool";
 import { createWebSearchTool } from "@/lib/model";
+import { checkUserMessage } from "@/lib/input-guard";
+import { IMAGE_MODEL_ID } from "@/lib/image-config";
+import { checkAndRecordUsage, type UsageUser } from "@/lib/usage-limit";
+import { OUTPUT_BLOCKED_TEXT, findInstructionLeak, textsOf } from "@/lib/output-filter";
 import { findForbiddenChatContent } from "@/lib/request-guard";
 import { CHAT_INSTRUCTIONS, TOOL_FAILURE_INSTRUCTIONS } from "@/lib/system-prompt";
 import { failure } from "@/lib/tools/common";
@@ -33,6 +37,12 @@ import { wikipediaTool } from "@/lib/tools/wikipedia";
 
 function text(body: string, status: number) {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+}
+
+// Sam tekst wiadomości (bez skracania) i informacja o zdjęciu: wejście do walidacji (lib/input-guard.ts).
+function checkMessage(message: Pick<ChatMessage, "parts">) {
+  const text = message.parts.map((part) => (part.type === "text" ? part.text : "")).filter(Boolean).join(" ");
+  return checkUserMessage(text, message.parts.some((part) => part.type === "file"));
 }
 
 export type ChatLimits = { maxSteps: number; maxToolCalls: number; maxMs: number };
@@ -85,6 +95,8 @@ export async function runChat(options: {
   signal?: AbortSignal;
   // Rozmowa zapisywana w bazie (bez niej czat działa jak dotąd, tylko bez pamięci).
   conversationId?: string;
+  // Zalogowana osoba z zweryfikowanej sesji (do limitu wywołań narzędzia obrazu).
+  user: UsageUser;
   // Klient bazy ZALOGOWANEJ osoby (RLS). Z niego korzystają: wczytanie profilu, narzędzia zapiszProfil, notatki i searchKnowledge oraz zapis rozmowy.
   db: SupabaseClient;
 }): Promise<Response> {
@@ -103,11 +115,19 @@ export async function runChat(options: {
   if (messages[messages.length - 1]?.role !== "user") {
     return text("Nieprawidłowe żądanie: ostatnia wiadomość musi pochodzić od użytkownika.", 400);
   }
+  // Walidacja wejścia PRZED modelem i PRZED zapisem rozmowy: ostatnia wiadomość użytkownika nie może być pusta ani dłuższa
+  // niż 4000 znaków ani zawierać typowej próby manipulacji (lista w lib/input-guard-phrases.ts). Odrzucona osoba dostaje
+  // krótki komunikat, a model nie jest wywoływany.
+  const lastCheck = checkMessage(messages[messages.length - 1]);
+  if (!lastCheck.ok) return text(lastCheck.message, 400);
+  // Przeglądarka odsyła całą historię, więc wcześniejsza odrzucona wiadomość wraca z każdym kolejnym pytaniem. Takich
+  // wiadomości użytkownika nie przekazujemy modelowi (zostają tylko w oknie rozmowy w przeglądarce).
+  const accepted = messages.filter((m, i) => i === messages.length - 1 || m.role !== "user" || checkMessage(m).ok);
   // Rozmowa zaczyna się powitaniem asystenta (wiadomość asystenta przed pierwszą wiadomością użytkownika).
   // Niektórzy dostawcy modeli wymagają, żeby historia zaczynała się od użytkownika, więc powitanie nie idzie do modelu
   // jako wiadomość: opisujemy je w instrukcji (poniżej), a zapisujemy w bazie razem z pierwszą wymianą.
-  const leading = messages[0]?.role === "assistant" ? messages[0] : undefined;
-  const modelMessages = leading ? messages.slice(1) : messages;
+  const leading = accepted[0]?.role === "assistant" ? accepted[0] : undefined;
+  const modelMessages = leading ? accepted.slice(1) : accepted;
 
   // Rozmowa musi należeć do zalogowanej osoby: cudzy identyfikator kończy się „Nie znaleziono” PRZED wywołaniem modelu,
   // bez żadnego zapisu. Awaria bazy nie psuje czatu (działa wtedy bez pamięci).
@@ -173,7 +193,11 @@ export async function runChat(options: {
     // engine "native" = wyszukiwarka dostawcy modelu (np. Google dla modeli Gemini).
     webSearch: createWebSearchTool(openrouter),
     // Obraz trafia do przeglądarki, a do modelu wraca tylko tekst "obraz wygenerowany".
-    generujObraz: createGenerujObrazTool(apiKey),
+    // Każdy obraz z narzędzia liczy się do limitu wywołań osoby (poza wywołaniem samej rozmowy).
+    generujObraz: createGenerujObrazTool(apiKey, async () => {
+      const usage = await checkAndRecordUsage(options.user, "tool:generujObraz", IMAGE_MODEL_ID);
+      return usage.ok ? null : usage.message;
+    }),
   };
   toolNames.push(...Object.keys(tools));
 
@@ -248,7 +272,9 @@ ${TOOL_FAILURE_INSTRUCTIONS}` }
     return undefined;
   }
 
-  return result.toUIMessageStreamResponse<ChatMessage>({
+  // Odpowiedź NIE jest wysyłana na żywo: zbieramy ją w całości, sprawdzamy filtrem wyjścia (lib/output-filter.ts) i dopiero
+  // wtedy wysyłamy do przeglądarki (to świadoma decyzja: tekst pojawia się od razu w całości, bez pisania na żywo).
+  const uiStream = result.toUIMessageStream<ChatMessage>({
     // Źródła z wyszukiwania trafiają do przeglądarki jako części "source-url".
     sendSources: true,
     // Zapis rozmowy: JEDEN raz, po zakończeniu odpowiedzi (nie przy każdym kawałku strumienia).
@@ -257,12 +283,14 @@ ${TOOL_FAILURE_INSTRUCTIONS}` }
     onEnd: async ({ responseMessage }) => {
       if (!options.conversationId) return;
       const last = messages[messages.length - 1];
+      // Niedozwolony tekst nie trafia do historii rozmowy w bazie: zamiast niego zapisujemy komunikat, który widzi użytkownik.
+      const blocked = findInstructionLeak(messageToText(responseMessage)) !== null;
       try {
         await saveTurn({
           db: options.db,
           conversationId: options.conversationId,
           userMessage: last?.role === "user" ? last : undefined,
-          assistantMessage: responseMessage,
+          assistantMessage: blocked ? { parts: [{ type: "text", text: OUTPUT_BLOCKED_TEXT }] } : responseMessage,
           leadingMessage: leading,
         });
       } catch (error) {
@@ -292,6 +320,48 @@ ${TOOL_FAILURE_INSTRUCTIONS}` }
       return hasImage
         ? base + " Do rozmowy ze zdjęciem potrzebny jest model obsługujący obrazy; jeśli ustawiony model ich nie obsługuje, wybierz inny w OPENROUTER_MODEL."
         : base;
+    },
+  });
+
+  // Zbieranie całej odpowiedzi (z narzędziami, źródłami i metadanymi), zanim cokolwiek trafi do przeglądarki.
+  const chunks: UIMessageChunk[] = [];
+  try {
+    for await (const chunk of uiStream) chunks.push(chunk);
+  } catch (error) {
+    console.error("Błąd czatu (odczyt odpowiedzi):", error);
+    chunks.push({ type: "error", errorText: "Model nie odpowiedział. Spróbuj ponownie za chwilę." });
+  }
+
+  // Do sprawdzenia: tekst odpowiedzi oraz argumenty narzędzi wysyłane do przeglądarki (żeby i tamtędy nic nie wyciekło).
+  const visible = chunks
+    .map((chunk) => {
+      if (chunk.type === "text-delta") return chunk.delta;
+      if (chunk.type === "tool-input-available") return textsOf(chunk.input);
+      return "";
+    })
+    .join("");
+  const leak = findInstructionLeak(visible);
+  if (leak) {
+    console.error(`Filtr wyjścia: odpowiedź zablokowana (powód: ${leak}).`);
+    const start = chunks.find((chunk) => chunk.type === "start");
+    const safe: UIMessageChunk[] = [
+      start ?? { type: "start" },
+      { type: "text-start", id: "blocked" },
+      { type: "text-delta", id: "blocked", delta: OUTPUT_BLOCKED_TEXT },
+      { type: "text-end", id: "blocked" },
+      { type: "finish", finishReason: "stop", messageMetadata: { retrievedAt: new Date().toISOString() } },
+    ];
+    return createUIMessageStreamResponse({ stream: chunkStream(safe) });
+  }
+  return createUIMessageStreamResponse({ stream: chunkStream(chunks) });
+}
+
+// Strumień z już zebranych fragmentów odpowiedzi.
+function chunkStream(chunks: UIMessageChunk[]): ReadableStream<UIMessageChunk> {
+  return new ReadableStream<UIMessageChunk>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(chunk);
+      controller.close();
     },
   });
 }

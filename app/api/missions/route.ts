@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_TASK_MS } from "@/lib/agent-limits";
 import { getAuthContext } from "@/lib/auth";
+import { checkAndRecordUsage } from "@/lib/usage-limit";
 import { buildInputSchema, firstInputProblem } from "@/lib/mission-input";
 import type { MissionResponse } from "@/lib/mission-types";
 import { saveMissionRun } from "@/lib/mission-runs";
@@ -28,6 +29,10 @@ export async function POST(req: Request) {
   if (!auth) {
     return text("Brak dostępu lub sesja wygasła. Zaloguj się ponownie.", 401);
   }
+
+  // Limit wywołań na osobę (lib/usage-limit.ts): zaraz po sprawdzeniu logowania, przed walidacją. Odrzucona potem prośba też zużywa limit.
+  const usage = await checkAndRecordUsage(auth.user, "/api/missions", process.env.OPENROUTER_MODEL);
+  if (!usage.ok) return text(usage.message, usage.status);
 
   if (Number(req.headers.get("content-length") ?? 0) > 20_000) return text("Żądanie jest za duże.", 413);
 
