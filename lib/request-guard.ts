@@ -31,16 +31,27 @@ export const imageRequestSchema = z.strictObject({
 // - odpowiedzi asystenta nie mogą zawierać plików.
 // Uwaga: wcześniejsze odpowiedzi asystenta w historii pochodzą z przeglądarki i serwer
 // nie jest w stanie ich uwierzytelnić (brak stanu rozmowy po stronie serwera).
+// Limity historii odsyłanej przez przeglądarkę: liczba wiadomości i łączna długość tekstu (bez zdjęć). Bez nich jedno
+// wywołanie mogłoby wysłać do płatnego modelu bardzo dużo tekstu (limit tokenów liczy się dopiero po wywołaniu).
+export const MAX_HISTORY_MESSAGES = 100;
+export const MAX_HISTORY_CHARS = 200_000;
+
 export function findForbiddenChatContent(messages: unknown): string | null {
   if (!Array.isArray(messages)) return "messages musi być tablicą";
+  if (messages.length > MAX_HISTORY_MESSAGES) return `historia rozmowy jest za długa (najwyżej ${MAX_HISTORY_MESSAGES} wiadomości)`;
   let files = 0;
+  let chars = 0;
   for (const m of messages) {
     if (typeof m !== "object" || m === null) return "wiadomość nie jest obiektem";
     const { role, parts } = m as { role?: unknown; parts?: unknown };
     if (role !== "user" && role !== "assistant") return `niedozwolona rola: ${String(role).slice(0, 20)}`;
     if (!Array.isArray(parts)) return "wiadomość nie ma listy części";
     for (const p of parts) {
-      const part = (p ?? {}) as { type?: unknown; url?: unknown; mediaType?: unknown; filename?: unknown };
+      const part = (p ?? {}) as { type?: unknown; url?: unknown; mediaType?: unknown; filename?: unknown; text?: unknown };
+      if (part.type === "text" && typeof part.text === "string") {
+        chars += part.text.length;
+        if (chars > MAX_HISTORY_CHARS) return `historia rozmowy jest za długa (najwyżej ${MAX_HISTORY_CHARS} znaków tekstu)`;
+      }
       if (part.type === "file") {
         if (role !== "user") return "odpowiedź asystenta nie może zawierać plików";
         if (part.filename !== undefined && (typeof part.filename !== "string" || part.filename.length > 200)) {
