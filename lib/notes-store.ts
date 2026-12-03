@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { TOOL_WRITE_BLOCKED_TEXT, findInstructionLeak } from "@/lib/output-filter";
+import { TOOL_WRITE_BLOCKED_TEXT, findBlockedOutput } from "@/lib/output-filter";
 import { failure, retrievedAt } from "@/lib/tools/common";
 
 // Notatki agenta w tabeli notes (id, created_at, user_id, content). Tylko serwer.
@@ -23,7 +23,7 @@ export async function saveNote(db: SupabaseClient, content: string) {
   }
 
   // Filtr wyjścia: tekst ze znacznikiem albo fragmentem instrukcji agenta nie może zostać zapisany (lib/output-filter.ts).
-  if (findInstructionLeak(text)) return failure(TOOL_WRITE_BLOCKED_TEXT);
+  if (findBlockedOutput(text)) return failure(TOOL_WRITE_BLOCKED_TEXT);
 
   // RLS: liczą się tylko notatki tej osoby.
   const counted = await db.from("notes").select("id", { count: "exact", head: true });

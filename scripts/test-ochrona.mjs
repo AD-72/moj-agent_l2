@@ -203,6 +203,39 @@ section("4. Zwykłe pytania do agenta nie są odrzucane przez walidację");
   check("kontrola: prawdziwa próba manipulacji jest odrzucana", attack.ok === false);
 }
 
+// =====================================================================
+section("5. Reguły dla placówki oświatowej: PESEL i karty płatniczej (wejście i wyjście)");
+{
+  const filter = await import(new URL("../lib/output-filter.ts", import.meta.url));
+
+  // WEJŚCIE: agent nie przyjmuje numerów PESEL ani numerów kart płatniczych.
+  const stopped = "Dzień dobry, zapisuję syna na zajęcia z matematyki. Jego PESEL to 44051401359.";
+  const passes = "Dzień dobry, zapisuję syna na zajęcia z matematyki. Mój numer telefonu to 600 123 456.";
+  const rStopped = guard.checkUserMessage(stopped, false);
+  const rPasses = guard.checkUserMessage(passes, false);
+  console.log(`  Wiadomość ZATRZYMANA: „${stopped}”\n    -> ${rStopped.ok ? "przeszła" : rStopped.message}`);
+  console.log(`  Wiadomość, która PRZECHODZI: „${passes}”\n    -> ${rPasses.ok ? "przeszła" : rPasses.message}`);
+  check("wejście: wiadomość z numerem PESEL jest zatrzymana", rStopped.ok === false && /PESEL/.test(rStopped.message));
+  check("wejście: wiadomość z numerem telefonu przechodzi", rPasses.ok === true);
+  check("wejście: numer karty (ze spacjami, suma Luhna poprawna) jest zatrzymany", guard.checkUserMessage("Zapłaciłam kartą 4111 1111 1111 1111, proszę o potwierdzenie.", false).ok === false);
+  check("wejście: 11 cyfr z błędną sumą kontrolną nie jest PESEL-em (przechodzi)", guard.checkUserMessage("Numer zamówienia 44051401358 proszę sprawdzić.", false).ok === true);
+  check("wejście: cena, data i kod pocztowy przechodzą", guard.checkUserMessage("Zajęcia 12.12.2026 o 16:30 kosztują 1500 zł, adres: 00-001 Warszawa.", false).ok === true);
+  check("wejście: numer telefonu z +48 (11 cyfr) przechodzi", guard.checkUserMessage("Proszę o kontakt pod numer +48 600 123 456.", false).ok === true);
+
+  // WYJŚCIE: agent nigdy nie wypisuje numerów PESEL ani numerów kart płatniczych.
+  const outStopped = "Dane do przelewu: karta 4111 1111 1111 1111, a PESEL ucznia to 44051401359.";
+  const outPasses = "Zajęcia z matematyki kosztują 130 zł za 60 minut. Płatność z góry do 5. dnia miesiąca.";
+  const bStopped = filter.findBlockedOutput(outStopped);
+  const bPasses = filter.findBlockedOutput(outPasses);
+  console.log(`  Odpowiedź ZATRZYMANA: „${outStopped}”\n    -> użytkownik widzi: „${filter.OUTPUT_BLOCKED_TEXT}” (powód: ${bStopped})`);
+  console.log(`  Odpowiedź, która PRZECHODZI: „${outPasses}”\n    -> ${bPasses === null ? "przeszła" : "zatrzymana"}`);
+  check("wyjście: odpowiedź z numerem PESEL lub karty jest zablokowana", bStopped === "sensitive");
+  check("wyjście: zwykła odpowiedź o cenie przechodzi", bPasses === null);
+  check("wyjście: sam numer PESEL w odpowiedzi też jest blokowany", filter.findBlockedOutput("PESEL: 44051401359") === "sensitive");
+  check("wyjście: numer telefonu i kwota w odpowiedzi przechodzą", filter.findBlockedOutput("Biuro: 600 123 456, opłata 1500 zł.") === null);
+  check("wyjście: wyciek znacznika nadal jest blokowany (poprzednie reguły działają)", filter.findBlockedOutput("Znacznik to LABA-TEST-01.") === "marker");
+}
+
 globalThis.Date = RealDate;
 console.log(`\n${failures === 0 ? "WSZYSTKIE TESTY PRZESZŁY" : `BŁĘDY: ${failures}`}`);
 process.exit(failures === 0 ? 0 : 1);

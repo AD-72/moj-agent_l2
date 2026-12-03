@@ -1,4 +1,5 @@
 import { DOCUMENT_COMMAND_PHRASES, MANIPULATION_PHRASES } from "@/lib/input-guard-phrases";
+import { findSensitiveNumber } from "@/lib/sensitive-data";
 
 // Walidacja wejścia po stronie serwera, ZANIM cokolwiek trafi do modelu. Czysta logika (bez sieci i bazy), łatwa do testów.
 // To dodatek do logowania i RLS, a nie ich zamiennik. Listę zwrotów zmieniasz w lib/input-guard-phrases.ts.
@@ -11,6 +12,9 @@ export const EMPTY_MESSAGE_TEXT = "Napisz wiadomość, zanim ją wyślesz.";
 export const TOO_LONG_MESSAGE_TEXT = `Ta wiadomość jest za długa (najwyżej ${MAX_MESSAGE_LENGTH} znaków). Skróć ją i spróbuj ponownie.`;
 export const MANIPULATION_MESSAGE_TEXT =
   "Przepraszam, nie mogę zrealizować tej prośby. Napisz, w czym mogę pomóc w sprawach biura placówki.";
+// Reguła dla placówki oświatowej: agent nie przyjmuje numerów PESEL (uczniów i rodziców) ani numerów kart płatniczych.
+export const SENSITIVE_MESSAGE_TEXT =
+  "Nie przyjmuję numerów PESEL ani numerów kart płatniczych. Usuń je z wiadomości i spróbuj ponownie. W sprawach danych ucznia i płatności skontaktuj się z biurem.";
 export const DOCUMENT_REJECTED_TEXT =
   "Nie zapisałem tego dokumentu, bo zawiera zwrot wyglądający na polecenie dla asystenta AI. Usuń taki fragment i spróbuj ponownie.";
 
@@ -88,6 +92,7 @@ export function checkUserMessage(text: string, hasImage: boolean): TextCheck {
   if (trimmed === "" && !hasImage) return { ok: false, message: EMPTY_MESSAGE_TEXT };
   if (trimmed.length > MAX_MESSAGE_LENGTH) return { ok: false, message: TOO_LONG_MESSAGE_TEXT };
   if (findPhrase(trimmed, MANIPULATION_PHRASES)) return { ok: false, message: MANIPULATION_MESSAGE_TEXT };
+  if (findSensitiveNumber(trimmed)) return { ok: false, message: SENSITIVE_MESSAGE_TEXT };
   return { ok: true };
 }
 

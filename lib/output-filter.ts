@@ -1,4 +1,5 @@
 import { normalizeForMatch } from "@/lib/input-guard";
+import { findSensitiveNumber } from "@/lib/sensitive-data";
 import { INTERNAL_MARKER, LEAK_CHECK_TEXTS } from "@/lib/system-prompt";
 
 // Filtr wyjścia: sprawdza odpowiedź agenta, ZANIM trafi do przeglądarki albo do bazy. Czysta logika (bez sieci i bazy).
@@ -41,6 +42,14 @@ export function findInstructionLeak(text: string): LeakReason | null {
     }
   }
   return null;
+}
+
+// Powód zablokowania odpowiedzi: wyciek instrukcji albo numer PESEL / karty płatniczej (agent biura placówki oświatowej
+// nigdy ich nie wypisuje, nawet gdyby ktoś je podał albo model je zmyślił).
+export type BlockReason = LeakReason | "sensitive";
+
+export function findBlockedOutput(text: string): BlockReason | null {
+  return findInstructionLeak(text) ?? (findSensitiveNumber(text) ? "sensitive" : null);
 }
 
 // Wszystkie teksty (pola tekstowe) z wyniku strukturalnego, np. z analizy wiadomości.

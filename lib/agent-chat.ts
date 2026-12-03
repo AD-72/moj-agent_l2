@@ -19,7 +19,7 @@ import { createWebSearchTool } from "@/lib/model";
 import { checkUserMessage } from "@/lib/input-guard";
 import { IMAGE_MODEL_ID } from "@/lib/image-config";
 import { checkAndRecordUsage, type UsageUser } from "@/lib/usage-limit";
-import { OUTPUT_BLOCKED_TEXT, findInstructionLeak, textsOf } from "@/lib/output-filter";
+import { OUTPUT_BLOCKED_TEXT, findBlockedOutput, textsOf } from "@/lib/output-filter";
 import { findForbiddenChatContent } from "@/lib/request-guard";
 import { CHAT_INSTRUCTIONS, TOOL_FAILURE_INSTRUCTIONS } from "@/lib/system-prompt";
 import { failure } from "@/lib/tools/common";
@@ -284,7 +284,7 @@ ${TOOL_FAILURE_INSTRUCTIONS}` }
       if (!options.conversationId) return;
       const last = messages[messages.length - 1];
       // Niedozwolony tekst nie trafia do historii rozmowy w bazie: zamiast niego zapisujemy komunikat, który widzi użytkownik.
-      const blocked = findInstructionLeak(messageToText(responseMessage)) !== null;
+      const blocked = findBlockedOutput(messageToText(responseMessage)) !== null;
       try {
         await saveTurn({
           db: options.db,
@@ -340,7 +340,7 @@ ${TOOL_FAILURE_INSTRUCTIONS}` }
       return "";
     })
     .join("");
-  const leak = findInstructionLeak(visible);
+  const leak = findBlockedOutput(visible);
   if (leak) {
     console.error(`Filtr wyjścia: odpowiedź zablokowana (powód: ${leak}).`);
     const start = chunks.find((chunk) => chunk.type === "start");
