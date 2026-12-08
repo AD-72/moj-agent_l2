@@ -13,6 +13,10 @@ export const SECURITY_KINDS = [
   "limit godzinowy",
   "limit dzienny",
   "brak dostępu",
+  // Działania administratora w panelu (/admin/users): user_id i user_email to ADMINISTRATOR (kto), a kogo dotyczy blokada,
+  // mówi powód (adres konta). Czas to created_at.
+  "blokada konta",
+  "odblokowanie konta",
 ] as const;
 export type SecurityKind = (typeof SECURITY_KINDS)[number];
 

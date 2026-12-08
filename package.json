@@ -13,7 +13,8 @@
     "webhook:test:bad-secret": "node scripts/webhook-test.mjs --bad-secret",
     "webhook:test:bad-data": "node scripts/webhook-test.mjs --bad-data",
     "test:ochrona": "node scripts/test-ochrona.mjs",
-    "check:panel-access": "node scripts/check-dostep-panelu.mjs"
+    "check:panel-access": "node scripts/check-dostep-panelu.mjs",
+    "test:landing": "node scripts/test-landing.mjs"
   },
   "dependencies": {
     "@ai-sdk/react": "4.0.166",
@@ -24,6 +25,8 @@
     "next": "16.4.5",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "react-is": "19.3.0",
+    "recharts": "3.11.3",
     "zod": "4.6.7"
   },
   "devDependencies": {

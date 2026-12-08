@@ -6,7 +6,7 @@
 }
 
 .hint {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   opacity: 0.75;
 }
 
@@ -24,7 +24,7 @@
 }
 
 .counter {
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   opacity: 0.8;
 }
 
@@ -46,7 +46,7 @@
 }
 
 .cardError {
-  border-color: #b3261e;
+  border-color: var(--danger-text);
 }
 
 .cardHead {
@@ -56,7 +56,7 @@
 }
 
 .number {
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   opacity: 0.7;
@@ -64,12 +64,12 @@
 
 .subject {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: var(--text-lg);
 }
 
 .sender {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   opacity: 0.8;
   overflow-wrap: anywhere;
 }
@@ -84,18 +84,18 @@
   padding: 0.2rem 0.65rem;
   border: 1px solid currentColor;
   border-radius: 999px;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .badge[data-priority="wysoki"] {
-  border-color: #b3261e;
-  color: #b3261e;
+  border-color: var(--danger-text);
+  color: var(--danger-text);
   font-weight: 700;
 }
 
 .badge[data-priority="średni"] {
-  border-color: #9a6700;
-  color: #9a6700;
+  border-color: var(--warn-text);
+  color: var(--warn-text);
 }
 
 .badge[data-priority="niski"] {
@@ -104,7 +104,7 @@
 
 .reason {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: var(--text-md);
 }
 
 .draftBox {
@@ -119,7 +119,7 @@
 
 .draftLabel {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   opacity: 0.7;
@@ -133,31 +133,31 @@
 
 .note {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   opacity: 0.75;
 }
 
 .summary {
   margin: 1.25rem 0 0;
-  font-size: 1rem;
+  font-size: var(--text-md);
 }
 
 .source {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
 .sourceNote {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   opacity: 0.8;
 }
 
 .placeholder {
   padding: 0 0.25rem;
   border-radius: 0.3rem;
-  background: #ffd54a;
-  color: #3b2a00;
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 700;
 }

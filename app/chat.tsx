@@ -1,7 +1,9 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
+import { EXAMPLE_QUESTION } from "@/lib/landing-content";
 import { DefaultChatTransport, type FileUIPart } from "ai";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { STOP_MESSAGES } from "@/lib/agent-limits";
@@ -242,6 +244,16 @@ export default function Chat({ conversationId: initialConversationId }: { conver
     setAttachment(null);
   }
 
+  // Gotowy przykład do kliknięcia (to samo pytanie co na stronie powitalnej): wysyła się tak, jak zwykła wiadomość.
+  function sendExample() {
+    if (busy || imageBusy || generating.current || memory === "loading") return;
+    clearError();
+    setImageError(null);
+    setAttachError(null);
+    const options = conversationId.current ? { body: { conversationId: conversationId.current } } : undefined;
+    void sendMessage({ text: EXAMPLE_QUESTION }, options);
+  }
+
   async function handleGenerate() {
     const prompt = input.trim();
     if (!prompt || busy || imageBusy || generating.current) return;
@@ -282,7 +294,7 @@ export default function Chat({ conversationId: initialConversationId }: { conver
         return;
       }
       if (!res.ok || !body?.ok || !body.image?.base64 || !body.image.mediaType || !isAllowedImageType(body.image.mediaType)) {
-        setImageError(body?.error?.message ?? `Nie udało się wygenerować obrazu (HTTP ${res.status}).`);
+        setImageError(body?.error?.message ?? "Nie udało się przygotować obrazu. Spróbuj ponownie za chwilę.");
         return;
       }
 
@@ -323,7 +335,7 @@ export default function Chat({ conversationId: initialConversationId }: { conver
       <div role="alert">
         <p className={styles.error}>Nie znaleziono. Taka rozmowa nie istnieje albo nie należy do Ciebie.</p>
         <p>
-          <a href="/">Wróć do czatu</a>
+          <Link href="/">Wróć do czatu</Link>
         </p>
       </div>
     );
@@ -334,7 +346,7 @@ export default function Chat({ conversationId: initialConversationId }: { conver
       <div className={styles.chatBar}>
         <span className={styles.memoryNote} role="status">
           {memory === "loading" && "Wczytuję ostatnią rozmowę…"}
-          {memory === "off" && "Zapis rozmów jest wyłączony (brak konfiguracji bazy)."}
+          {memory === "off" && "Rozmowy nie są teraz zapisywane, więc po zamknięciu strony znikną."}
           {memory === "error" && "Nie udało się wczytać zapisanej rozmowy. Czat działa, ale bez pamięci."}
         </span>
         <button
@@ -607,6 +619,15 @@ export default function Chat({ conversationId: initialConversationId }: { conver
         <p className={styles.error} role="alert">
           {attachError}
         </p>
+      )}
+
+      {memory !== "loading" && !messages.some((message) => message.role === "user") && (
+        <div className={styles.suggestions} aria-label="Przykład do kliknięcia">
+          <small>Przykład do kliknięcia:</small>
+          <button className={`${styles.chip} ${styles.exampleChip}`} type="button" onClick={sendExample} disabled={busy || imageBusy}>
+            {EXAMPLE_QUESTION}
+          </button>
+        </div>
       )}
 
       <form className={styles.form} onSubmit={handleSubmit}>

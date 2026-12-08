@@ -81,7 +81,7 @@ function MissionResult({
       )}
       {saveWarning && (
         <p className={styles.notice} role="status">
-          Wynik nie został zapisany w historii wykonań (błąd bazy). Skopiuj go, jeśli jest potrzebny.
+          Wynik nie został zapisany w historii wykonań (zapis się nie udał). Skopiuj go, jeśli jest potrzebny.
         </p>
       )}
       {fromCache && (
@@ -315,12 +315,12 @@ export default function Missions({ account, missions }: { account: AccountInfo; 
       const contentType = res.headers.get("content-type") ?? "";
       if (!contentType.includes("application/json")) {
         // Błędy walidacji i konfiguracji wracają jako zwykły tekst po polsku.
-        setError((await res.text()) || `Nie udało się uruchomić misji (HTTP ${res.status}).`);
+        setError((await res.text()) || "Nie udało się uruchomić misji. Spróbuj ponownie za chwilę.");
         return;
       }
       const data = (await res.json()) as MissionResponse;
       if (!data.ok) {
-        setError(data.error?.message || `Nie udało się uruchomić misji (HTTP ${res.status}).`);
+        setError(data.error?.message || "Nie udało się uruchomić misji. Spróbuj ponownie za chwilę.");
         return;
       }
       setOutput(data.output);

@@ -1,5 +1,6 @@
-﻿import type { Metadata } from "next";
+﻿import type { Metadata, Viewport } from "next";
 import { Cinzel, Lora } from "next/font/google";
+import { getSiteUrl, SITE_DESCRIPTION } from "@/lib/site";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
@@ -15,8 +16,15 @@ const lora = Lora({
 });
 
 export const metadata: Metadata = {
-  title: "Mój chatbot",
-  description: "Mój pierwszy chatbot - LABA",
+  metadataBase: getSiteUrl(),
+  title: { default: "Pomocnik biura", template: "%s | Pomocnik biura" },
+  description: SITE_DESCRIPTION,
+  openGraph: { siteName: "Pomocnik biura", locale: "pl_PL", type: "website" },
+};
+
+// Kolor paska przeglądarki na telefonie: granat w obu motywach.
+export const viewport: Viewport = {
+  themeColor: "#0a1630",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

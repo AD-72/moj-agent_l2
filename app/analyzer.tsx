@@ -55,7 +55,7 @@ export default function Analyzer() {
         return;
       }
       if (!res.ok || !body?.ok || !body.result) {
-        setError(body?.error?.message ?? `Nie udało się przeprowadzić analizy (HTTP ${res.status}).`);
+        setError(body?.error?.message ?? "Nie udało się przeprowadzić analizy. Spróbuj ponownie za chwilę.");
         return;
       }
       setResult(body.result);

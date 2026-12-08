@@ -30,9 +30,9 @@
 }
 
 .missionActive {
-  border-color: var(--accent, #9a4a1f);
-  background: var(--accent, #9a4a1f);
-  color: #fff;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .missionItem:disabled,
@@ -54,7 +54,7 @@
 
 .missionTitle {
   margin: 0;
-  font-size: 1.3rem;
+  font-size: var(--text-xl);
 }
 
 .description {
@@ -76,7 +76,7 @@
 
 .counter {
   align-self: flex-end;
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   opacity: 0.7;
 }
 
@@ -88,7 +88,7 @@
 }
 
 .working {
-  font-size: 0.95rem;
+  font-size: var(--text-md);
   opacity: 0.85;
 }
 
@@ -103,7 +103,7 @@
 
 .resultTitle {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: var(--text-lg);
   overflow-wrap: anywhere;
 }
 
@@ -111,8 +111,8 @@
   margin: 0;
   padding: 0.6rem 0.8rem;
   border-radius: 0.6rem;
-  background: #ffd54a;
-  color: #3b2a00;
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
 }
 
@@ -124,7 +124,7 @@
 
 .sectionTitle {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   opacity: 0.75;
@@ -149,7 +149,7 @@
 
 .note {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   opacity: 0.75;
 }
 
@@ -160,7 +160,7 @@
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.95rem;
+  font-size: var(--text-md);
 }
 
 .table th,
@@ -188,7 +188,7 @@
 
 .timestamp {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
@@ -203,7 +203,7 @@
   padding: 0.6rem 0.8rem;
   border-radius: 0.6rem;
   background: rgba(127, 127, 127, 0.15);
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 
 .bigText {
@@ -232,7 +232,7 @@
 
 .detailsList dt {
   margin-top: 0.4rem;
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   opacity: 0.75;
@@ -243,7 +243,7 @@
 }
 
 .emptyHint {
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   font-style: italic;
   opacity: 0.85;
 }
@@ -259,7 +259,7 @@
 
 .runsTitle {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   opacity: 0.75;

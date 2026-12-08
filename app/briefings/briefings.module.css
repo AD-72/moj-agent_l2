@@ -24,7 +24,7 @@
 
 .title {
   flex: 1 1 100%;
-  font-size: 0.92rem;
+  font-size: var(--text-sm);
   opacity: 0.8;
 }
 
@@ -41,13 +41,13 @@
   padding: 0.1rem 0.6rem;
   border: 1px solid var(--border, rgba(127, 127, 127, 0.45));
   border-radius: 999px;
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   opacity: 0.85;
 }
 
 .badgeError {
-  border-color: #b3261e;
-  color: #b3261e;
+  border-color: var(--danger-text);
+  color: var(--danger-text);
 }
 
 .content {
@@ -64,5 +64,5 @@
 
 .error {
   margin-top: 1.25rem;
-  color: #b3261e;
+  color: var(--danger-text);
 }

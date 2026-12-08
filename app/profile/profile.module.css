@@ -2,7 +2,7 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -46,12 +46,12 @@
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .actions button {
   flex: none;
-  min-height: 38px;
+  min-height: var(--control-h-sm);
   padding: 0 14px;
 }
 
@@ -60,26 +60,26 @@
   flex: 1 1 280px;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .editor input {
   flex: 1 1 200px;
   width: auto;
-  min-height: 42px;
+  min-height: var(--control-h);
 }
 
 .clearBar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-3);
   padding-top: 8px;
 }
 
 .clearBar button {
   flex: none;
-  min-height: 38px;
+  min-height: var(--control-h-sm);
   padding: 0 14px;
 }
 

@@ -1,5 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isAccountBlocked } from "@/lib/account-block";
+import { BLOCKED_ACCOUNT_TEXT } from "@/lib/admin-rules";
 import { LIMIT_EVENT_THROTTLE_MINUTES, logSecurityEvent } from "@/lib/security-log";
 import { getSupabase } from "@/lib/supabase";
 import type { UsageHandle } from "@/lib/usage-context";
@@ -33,7 +35,7 @@ import { warsawDayBounds } from "@/lib/warsaw-time";
 // Endpointów dla automatu (cron, webhook) nie dotyczy: chroni je sekret.
 
 export type UsageUser = { id: string; email: string };
-export type UsageCheck = ({ ok: true } & UsageHandle) | { ok: false; status: 429 | 503; message: string };
+export type UsageCheck = ({ ok: true } & UsageHandle) | { ok: false; status: 403 | 429 | 503; message: string };
 
 const unavailable: UsageCheck = { ok: false, status: 503, message: USAGE_UNAVAILABLE_TEXT };
 
@@ -75,6 +77,16 @@ export async function checkAndRecordUsage(user: UsageUser, endpoint: string, mod
     return unavailable;
   }
   const now = new Date();
+
+  // --- blokada konta przez administratora (panel /admin/users): działa od razu, bo stan konta czytamy z Supabase Auth
+  // przy każdym wywołaniu modelu, a nie z tokenu logowania, który może ważyć jeszcze do godziny. Gdy stanu nie da się
+  // sprawdzić, odmawiamy (jak przy liczniku): nie przepuszczamy bez kontroli. ---
+  const blocked = await isAccountBlocked(db, user.id);
+  if (blocked === null) return unavailable;
+  if (blocked) {
+    await logSecurityEvent(user, "brak dostępu", `${endpoint}: konto zablokowane przez administratora`, { throttleMinutes: LIMIT_EVENT_THROTTLE_MINUTES });
+    return { ok: false, status: 403, message: BLOCKED_ACCOUNT_TEXT };
+  }
 
   // --- limit godzinowy: liczba wywołań z ostatnich 60 minut ---
   const limit = parseRateLimit(process.env.RATE_LIMIT_PER_HOUR);

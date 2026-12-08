@@ -61,7 +61,7 @@ export default function EmailTriage({ account }: { account: AccountInfo }) {
         return;
       }
       if (!res.ok) {
-        setError((await res.text()) || `Nie udało się posortować maili (HTTP ${res.status}).`);
+        setError((await res.text()) || "Nie udało się posortować maili. Spróbuj ponownie za chwilę.");
         return;
       }
       const data = (await res.json()) as { ok?: boolean; items?: TriageItem[] };
@@ -101,7 +101,7 @@ export default function EmailTriage({ account }: { account: AccountInfo }) {
         return;
       }
       if (!res.ok) {
-        replacement = failure((await res.text()) || `Nie udało się ponowić (HTTP ${res.status}).`);
+        replacement = failure((await res.text()) || "Nie udało się ponowić. Spróbuj ponownie za chwilę.");
       } else {
         const data = (await res.json()) as { ok?: boolean; items?: TriageItem[] };
         const first = data.ok ? data.items?.[0] : undefined;

@@ -31,6 +31,13 @@ export async function updateSession(request: NextRequest) {
   const isLogin = path === "/login" || path.startsWith("/login/");
   // Trasy /auth (start i powrót z Google) muszą działać bez sesji: dopiero one ją tworzą.
   const isAuthRoute = path.startsWith("/auth/");
+  // Adres „/” jest publiczny: bez logowania pokazuje stronę powitalną, a z logowaniem czat. Sam czat, wszystkie inne strony
+  // i wszystkie endpointy nadal wymagają logowania (strona sprawdza sesję po stronie serwera). Link do zapisanej rozmowy
+  // (/?c=…) nie jest stroną powitalną: bez logowania dostaje przekierowanie na /login jak dotąd.
+  const isHome = path === "/" && !request.nextUrl.searchParams.has("c");
+  // Adres „/rolka” (15-sekundowa animacja do wysyłania) jest publiczny: nie pokazuje żadnych danych i nie woła ani bazy, ani modelu.
+  // Dokładne dopasowanie: żadna inna ścieżka (także „/rolka/…”) nie jest wyjęta spod logowania.
+  const isReel = path === "/rolka";
 
   // Między createServerClient a sprawdzeniem sesji nie wolno wstawiać żadnego kodu (zalecenie dokumentacji).
   // Strony: getUser() pyta Supabase, czy sesja nadal istnieje (po wylogowaniu stary token nie przechodzi),
@@ -47,7 +54,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Endpointy /api same sprawdzają użytkownika i zwracają 401 (bez przekierowania HTML).
-  if (!user && !isLogin && !isAuthRoute && !isApi) {
+  if (!user && !isLogin && !isAuthRoute && !isApi && !isHome && !isReel) {
     const url = request.nextUrl.clone();
     // Zapamiętujemy, dokąd osoba chciała wejść (wewnętrzna ścieżka), żeby wrócić tam po zalogowaniu.
     const wanted = request.nextUrl.pathname + request.nextUrl.search;

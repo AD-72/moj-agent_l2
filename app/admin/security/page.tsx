@@ -1,18 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { isAdmin } from "@/lib/admin";
-import { accountOf, getAuthUser } from "@/lib/auth";
+import { getAuthUser } from "@/lib/auth";
 import { loadSecurityPanel, LOG_LIMIT } from "@/lib/security-panel";
 import { formatDuration } from "@/lib/usage-rules";
 import { LIMIT_KINDS } from "@/lib/security-panel-rules";
 import { logSecurityEvent } from "@/lib/security-log";
 import { formatWarsawDateTime } from "@/lib/warsaw-time";
-import AccountBar from "../../account";
-import pageStyles from "../../page.module.css";
-import ThemeToggle from "../../theme-toggle";
+import { AdminHeader } from "../admin-frame";
+import AdminShell from "../admin-shell";
+import adminStyles from "../admin.module.css";
 import styles from "./security.module.css";
 
 export const metadata: Metadata = {
@@ -22,11 +21,9 @@ export const metadata: Metadata = {
 
 export default function SecurityPage() {
   return (
-    <main className={pageStyles.main}>
-      <Suspense fallback={<p className={pageStyles.waiting}>Ładowanie…</p>}>
-        <Gate />
-      </Suspense>
-    </main>
+    <AdminShell>
+      <Gate />
+    </AdminShell>
   );
 }
 
@@ -42,11 +39,11 @@ async function Gate() {
   if (!isAdmin(user)) {
     await logSecurityEvent(user, "brak dostępu", "strona /admin/security bez uprawnień administratora");
     return (
-      <section>
-        <h1 className={pageStyles.title}>Brak dostępu</h1>
-        <p className={pageStyles.subtitle}>Panel bezpieczeństwa jest dostępny tylko dla administratora.</p>
-        <p>
-          <Link href="/" className={pageStyles.headerLink}>
+      <section className={adminStyles.denied}>
+        <h1 className={adminStyles.title}>Brak dostępu</h1>
+        <p className={adminStyles.subtitle}>Panel bezpieczeństwa jest dostępny tylko dla administratora.</p>
+        <p style={{ marginTop: 12 }}>
+          <Link href="/" className={adminStyles.link}>
             ← Wróć do czatu
           </Link>
         </p>
@@ -58,22 +55,7 @@ async function Gate() {
 
   return (
     <>
-      <header className={pageStyles.header}>
-        <div className={pageStyles.brand}>
-          <span className={pageStyles.logo} aria-hidden />
-          <div>
-            <h1 className={pageStyles.title}>Bezpieczeństwo</h1>
-            <p className={pageStyles.subtitle}>Logi, alerty i zużycie tokenów dziś. Bez treści rozmów.</p>
-          </div>
-        </div>
-        <div className={pageStyles.headerActions}>
-          <Link href="/" className={pageStyles.headerLink}>
-            ← Wróć do czatu
-          </Link>
-          <ThemeToggle />
-          <AccountBar account={accountOf(user)} />
-        </div>
-      </header>
+      <AdminHeader title="Bezpieczeństwo" subtitle="Logi, alerty i zużycie tokenów dziś. Bez treści rozmów." user={user} />
 
       {!result.ok && (
         <p className={styles.error} role="alert">

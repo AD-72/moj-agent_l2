@@ -173,7 +173,7 @@ export default function Profile({ account }: { account: AccountInfo }) {
         </p>
       )}
       {state.status === "ready" && !state.enabled && (
-        <p className={pageStyles.waiting}>Zapis profilu jest wyłączony (brak konfiguracji bazy), więc nie ma czego pokazać.</p>
+        <p className={pageStyles.waiting}>Profil nie jest teraz zapisywany, więc nie ma tu czego pokazać.</p>
       )}
 
       {state.status === "ready" && state.enabled && (

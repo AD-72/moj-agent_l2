@@ -415,7 +415,7 @@ export default function Upload({ account }: { account: AccountInfo }) {
           </p>
         )}
         {docsState.status === "ready" && !docsState.enabled && (
-          <p className={pageStyles.waiting}>Baza wiedzy jest wyłączona (brak konfiguracji bazy), więc nie ma listy dokumentów.</p>
+          <p className={pageStyles.waiting}>Baza wiedzy jest teraz niedostępna, więc nie ma listy dokumentów.</p>
         )}
         {docsState.status === "ready" && docsState.enabled && docs.length === 0 && (
           <p className={pageStyles.waiting}>Baza wiedzy jest pusta. Dodaj pierwszy dokument formularzem powyżej.</p>

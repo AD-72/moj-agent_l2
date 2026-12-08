@@ -4,12 +4,12 @@
 
 .sectionTitle {
   margin: 0 0 0.25rem;
-  font-size: 1.15rem;
+  font-size: var(--text-lg);
 }
 
 .hint {
   margin: 0 0 0.75rem;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   opacity: 0.75;
 }
 
@@ -22,7 +22,7 @@
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 
 .table th,
@@ -57,17 +57,17 @@
   padding: 0.1rem 0.6rem;
   border: 1px solid var(--border, rgba(127, 127, 127, 0.45));
   border-radius: 999px;
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   white-space: nowrap;
 }
 
 .kindAlert {
-  border-color: #b3261e;
-  color: #b3261e;
+  border-color: var(--danger-text, #b3261e);
+  color: var(--danger-text, #b3261e);
 }
 
 .over {
-  color: #b3261e;
+  color: var(--danger-text, #b3261e);
   font-weight: 600;
 }
 
@@ -78,5 +78,5 @@
 
 .error {
   margin-top: 1.25rem;
-  color: #b3261e;
+  color: var(--danger-text, #b3261e);
 }

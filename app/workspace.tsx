@@ -22,12 +22,14 @@ export default function Workspace({ conversationId, account, isAdmin }: { conver
     <>
       <header className={styles.header}>
         <div className={styles.brand}>
-          <span className={styles.logo} aria-hidden />
+          <span className={styles.logo} aria-hidden>
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+          </span>
           <div>
-            <h1 className={styles.title}>Mój chatbot</h1>
-            <p className={styles.subtitle}>
-              Asystent Pracowni z Oknem na Świat: szkice odpowiedzi, pogoda, wyszukiwanie i obrazy.
-            </p>
+            <h1 className={styles.title}>Pomocnik biura</h1>
+            <p className={styles.subtitle}>Napisz, co masz do zrobienia. Ułożę zadania w kolejności, w jakiej warto je robić.</p>
           </div>
         </div>
         <div className={styles.headerActions}>
@@ -43,8 +45,8 @@ export default function Workspace({ conversationId, account, isAdmin }: { conver
             </Link>
           )}
           {isAdmin && (
-            <Link href="/admin/security" className={styles.headerLink}>
-              Bezpieczeństwo
+            <Link href="/admin/dashboard" className={styles.headerLink}>
+              Panel
             </Link>
           )}
           <Link href="/dashboard" className={styles.headerLink}>

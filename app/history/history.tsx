@@ -89,7 +89,7 @@ export default function History({ account }: { account: AccountInfo }) {
         </p>
       )}
       {state.status === "ready" && !state.enabled && (
-        <p className={pageStyles.waiting}>Zapis rozmów jest wyłączony (brak konfiguracji bazy), więc nie ma historii.</p>
+        <p className={pageStyles.waiting}>Rozmowy nie są teraz zapisywane, więc nie ma tu historii.</p>
       )}
       {state.status === "ready" && state.enabled && state.items.length === 0 && (
         <p className={pageStyles.waiting}>Nie masz jeszcze zapisanych rozmów. Zacznij od wiadomości w czacie.</p>

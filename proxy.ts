@@ -8,7 +8,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Pomijamy pliki statyczne i obrazy.
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // Pomijamy pliki statyczne i obrazy oraz publiczne zasoby marki (obraz podglądu linku, ikona, manifest): bez danych, a boty
+    // udostępniania linków nie logują się. Dokładne nazwy, zakończone znakiem $.
+    "/((?!_next/static|_next/image|favicon.ico|(?:opengraph-image|apple-icon|manifest\\.webmanifest)$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

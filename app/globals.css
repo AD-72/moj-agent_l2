@@ -1,70 +1,99 @@
-/* Motyw „steampunk: mosiądz i miedź”. Jasny wariant to ciepły pergamin, ciemny to wnętrze kuźni.
-   Kolor przewodni: miedź (przyciski, moje dymki). Mosiądz (--brass) to ozdoba: linie, ramki, znak graficzny.
-   Domyślnie motyw zgodny z systemem (prefers-color-scheme). Atrybut data-theme="light" lub "dark" na <html>
-   (wybór z przełącznika, zapamiętany w przeglądarce) ma pierwszeństwo.
+/* Wygląd produktu „Pomocnik biura” (PRODUKT.md): spokojny, rzeczowy, dużo wolnego miejsca, granat z żółtym akcentem.
+   Jasny wariant to papier z granatowym tekstem, ciemny to granat. Żółty (--accent) to jedyny wyrazisty kolor: przyciski,
+   moje dymki i zaznaczenia, zawsze z granatowym tekstem (--on-accent). Linki i napisy akcentowe: --accent-strong
+   (granat w jasnym motywie, żółty w ciemnym). Domyślnie motyw zgodny z systemem (prefers-color-scheme).
+   Atrybut data-theme="light" lub "dark" na <html> (wybór z przełącznika, zapamiętany w przeglądarce) ma pierwszeństwo.
    Uwaga: blok ciemny występuje dwa razy (media query i data-theme="dark"); muszą być identyczne. */
+
+/* ===== Wspólne zasady (te same w obu motywach): skala odstępów, tekstu, zaokrągleń i wysokości kontrolek ===== */
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  --text-xs: 0.8rem; /* podpisy, daty, drobne objaśnienia */
+  --text-sm: 0.9rem; /* tekst pomocniczy, plakietki, tabele */
+  --text-md: 1rem; /* tekst podstawowy, przyciski, pola */
+  --text-lg: 1.15rem; /* tytuły sekcji */
+  --text-xl: 1.45rem; /* tytuły stron */
+  --text-2xl: 2rem; /* duże liczby i hasła */
+
+  --radius-sm: 10px; /* pola, małe elementy */
+  --radius-md: 12px; /* przyciski, karty */
+  --radius-lg: 16px; /* duże karty i dymki */
+  --radius: 16px;
+
+  --control-h: 44px; /* przyciski i pola (min. rozmiar dotyku) */
+  --control-h-sm: 40px; /* przyciski w nagłówku i tabelach */
+}
 
 :root {
   color-scheme: light;
 
-  --bg: #f3ebdd;
-  --bg-clear: rgba(243, 235, 221, 0);
-  --surface: #fbf6ec;
-  --text: #2b1d14;
-  --muted: #675241;
-  --placeholder: #6f5b49;
-  --border: #d9c9ad;
-  --field-border: #85705a; /* granica pól tekstowych (min. 3:1) */
+  --bg: #f3f5fb;
+  --bg-clear: rgba(243, 245, 251, 0);
+  --surface: #ffffff;
+  --text: #0a1630;
+  --muted: #44526f;
+  --placeholder: #5b6784;
+  --border: #d3dbec;
+  --field-border: #66748f; /* granica pól tekstowych (min. 3:1) */
 
-  --accent: #9a4a1f; /* wypełnienie: przyciski, moje dymki (biały tekst) */
-  --accent-hover: #7c3a16;
-  --accent-strong: #7c3a16; /* tekst i linki akcentowe */
-  --accent-soft: #f1dfc6; /* tło plakietek */
-  --accent-line: #ddbf96;
+  --accent: #f5c542; /* wypełnienie: przyciski, moje dymki (granatowy tekst --on-accent) */
+  --accent-hover: #e6b52a;
+  --accent-strong: #1a3068; /* tekst i linki akcentowe */
+  --accent-soft: #fdf1cc; /* tło plakietek */
+  --accent-line: #b4c0dd;
+  --on-accent: #0a1630;
 
-  --brass: #b8872b; /* ozdoby: linie, ramki, znak graficzny (nie tekst) */
+  --brass: #e0b030; /* ozdoby: linie i ramki (nie tekst) */
 
-  --danger-bg: #f8e1da;
-  --danger-text: #8e2a14;
-  --warn-bg: #f6e8be;
-  --warn-text: #6b4600;
+  --danger-bg: #fbe3e0;
+  --danger-text: #8e1f14;
+  --warn-bg: #fdf1cc;
+  --warn-text: #6b4a00;
 
-  --focus: #9a4a1f;
-  --focus-ring: rgba(154, 74, 31, 0.22);
+  --focus: #1a3068;
+  --focus-ring: rgba(26, 48, 104, 0.25);
 
-  --radius: 16px;
-  --shadow: 0 1px 2px rgba(43, 29, 20, 0.08), 0 6px 20px rgba(43, 29, 20, 0.08);
-  --shadow-sm: 0 1px 2px rgba(43, 29, 20, 0.07);
+  --shadow: 0 1px 2px rgba(10, 22, 48, 0.08), 0 6px 20px rgba(10, 22, 48, 0.08);
+  --shadow-sm: 0 1px 2px rgba(10, 22, 48, 0.07);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
 
-    --bg: #17110c;
-    --bg-clear: rgba(23, 17, 12, 0);
-    --surface: #221913;
-    --text: #f1e6d2;
-    --muted: #bba98f;
-    --placeholder: #a08c72;
-    --border: #3a2d21;
-    --field-border: #85705a;
+    --bg: #070f24;
+    --bg-clear: rgba(7, 15, 36, 0);
+    --surface: #0e1c3d;
+    --text: #eef2fb;
+    --muted: #b9c5e0;
+    --placeholder: #98a6c8;
+    --border: #223463;
+    --field-border: #7a8bb5;
 
-    --accent: #a3501c;
-    --accent-hover: #7c3a16;
-    --accent-strong: #e3b162;
-    --accent-soft: #35261a;
-    --accent-line: #5a4228;
+    --accent: #f5c542; /* wypełnienie: przyciski, moje dymki (granatowy tekst --on-accent) */
+    --accent-hover: #ffd45e;
+    --accent-strong: #f5c542; /* tekst i linki akcentowe */
+    --accent-soft: rgba(245, 197, 66, 0.14); /* tło plakietek */
+    --accent-line: rgba(245, 197, 66, 0.42);
+    --on-accent: #0a1630;
 
-    --brass: #d9a441;
+    --brass: #f5c542; /* ozdoby: linie i ramki (nie tekst) */
 
-    --danger-bg: #3f1e17;
-    --danger-text: #ffb8a3;
+    --danger-bg: #3a1a1c;
+    --danger-text: #ffb4a8;
     --warn-bg: #3a2e12;
     --warn-text: #f2ce7a;
 
-    --focus: #e3b162;
-    --focus-ring: rgba(227, 177, 98, 0.28);
+    --focus: #f5c542;
+    --focus-ring: rgba(245, 197, 66, 0.3);
 
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 20px rgba(0, 0, 0, 0.4);
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
@@ -74,30 +103,31 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #17110c;
-  --bg-clear: rgba(23, 17, 12, 0);
-  --surface: #221913;
-  --text: #f1e6d2;
-  --muted: #bba98f;
-  --placeholder: #a08c72;
-  --border: #3a2d21;
-  --field-border: #85705a;
+  --bg: #070f24;
+  --bg-clear: rgba(7, 15, 36, 0);
+  --surface: #0e1c3d;
+  --text: #eef2fb;
+  --muted: #b9c5e0;
+  --placeholder: #98a6c8;
+  --border: #223463;
+  --field-border: #7a8bb5;
 
-  --accent: #a3501c;
-  --accent-hover: #7c3a16;
-  --accent-strong: #e3b162;
-  --accent-soft: #35261a;
-  --accent-line: #5a4228;
+  --accent: #f5c542; /* wypełnienie: przyciski, moje dymki (granatowy tekst --on-accent) */
+  --accent-hover: #ffd45e;
+  --accent-strong: #f5c542; /* tekst i linki akcentowe */
+  --accent-soft: rgba(245, 197, 66, 0.14); /* tło plakietek */
+  --accent-line: rgba(245, 197, 66, 0.42);
+  --on-accent: #0a1630;
 
-  --brass: #d9a441;
+  --brass: #f5c542; /* ozdoby: linie i ramki (nie tekst) */
 
-  --danger-bg: #3f1e17;
-  --danger-text: #ffb8a3;
+  --danger-bg: #3a1a1c;
+  --danger-text: #ffb4a8;
   --warn-bg: #3a2e12;
   --warn-text: #f2ce7a;
 
-  --focus: #e3b162;
-  --focus-ring: rgba(227, 177, 98, 0.28);
+  --focus: #f5c542;
+  --focus-ring: rgba(245, 197, 66, 0.3);
 
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 20px rgba(0, 0, 0, 0.4);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
@@ -154,4 +184,33 @@ textarea {
 /* Po wylogowaniu treść strony jest ukryta, więc „Wstecz” nie pokaże danych poprzedniej osoby. */
 html[data-signed-out] main {
   visibility: hidden;
+}
+
+/* Kolory marki (granat z żółtym, opis w PRODUKT.md). JEDNO miejsce. Te zmienne są stałe (ciemne): używa ich rolka /rolka, która
+   zawsze jest granatowa. Strona powitalna i panel administratora nadpisują je lokalnie zgodnie z wybranym motywem. Czcionki zostają z reszty aplikacji (Lora, Cinzel). */
+:root {
+  --brand-navy-950: #070f24; /* najciemniejsze tło */
+  --brand-navy-900: #0a1630;
+  --brand-navy-800: #10224a;
+  --brand-navy-700: #1a3068; /* dymki, ramki */
+  --brand-ink: #eef2fb; /* tekst na granacie (kontrast ponad 14:1) */
+  --brand-ink-muted: #b9c5e0; /* tekst pomocniczy na granacie (ponad 9:1) */
+  --brand-line: rgba(238, 242, 251, 0.14); /* delikatne linie i siatka */
+  --brand-yellow: #f5c542; /* jedyny wyrazisty akcent */
+  --brand-on-yellow: #0a1630; /* tekst na żółtym tle: zawsze granat, w obu motywach */
+  --brand-yellow-soft: rgba(245, 197, 66, 0.16);
+  --brand-paper: #f3f5fb; /* jasna sekcja dla rytmu strony */
+  --brand-paper-ink: #0a1630;
+  --brand-paper-muted: #44526f; /* ponad 7:1 na jasnym tle */
+
+  /* Jasny wariant kolorów marki (strona powitalna w jasnym motywie). */
+  --brand-light-950: #f3f5fb;
+  --brand-light-900: #ffffff;
+  --brand-light-800: #e8edf8;
+  --brand-light-700: #dbe3f4;
+  --brand-light-line: rgba(10, 22, 48, 0.16);
+  --brand-light-yellow-soft: rgba(245, 197, 66, 0.3);
+  --brand-light-accent-text: #1a3068;
+  --brand-light-glow: rgba(245, 197, 66, 0.22);
+  --brand-light-shadow: 0 24px 60px rgba(10, 22, 48, 0.14);
 }

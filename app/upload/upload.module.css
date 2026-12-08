@@ -2,7 +2,7 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-4);
   padding: 14px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -13,7 +13,7 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2);
   font-weight: 600;
   color: var(--text);
 }
@@ -30,20 +30,20 @@
 
 .fieldError {
   color: var(--danger-text);
-  font-size: 0.88rem;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
 .hint {
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--text-xs);
   font-weight: 400;
 }
 
 .counter {
   align-self: flex-end;
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--text-xs);
   font-weight: 400;
 }
 
@@ -62,10 +62,10 @@
 
 .success {
   padding: 10px 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--accent-soft);
   color: var(--accent-strong);
-  font-size: 0.95rem;
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
@@ -73,11 +73,11 @@
 .stages {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.92rem;
+  font-size: var(--text-sm);
 }
 
 .stageDone {
@@ -93,12 +93,12 @@
 .importError {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2);
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--danger-bg);
   color: var(--danger-text);
-  font-size: 0.95rem;
+  font-size: var(--text-md);
 }
 
 .importError p {
@@ -109,9 +109,9 @@
 .replaceBox {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-3);
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--warn-bg);
   color: var(--warn-text);
 }
@@ -124,40 +124,40 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .confirmActions button {
   flex: none;
-  min-height: 38px;
+  min-height: var(--control-h-sm);
   padding: 0 14px;
 }
 
 .confirmQuestion {
   color: var(--danger-text);
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 
 /* Lista dokumentów w bazie */
 .docs {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-3);
   padding-bottom: 24px;
 }
 
 .docsTitle {
   margin: 0;
   font-family: var(--font-cinzel), serif;
-  font-size: 1.15rem;
+  font-size: var(--text-lg);
   color: var(--text);
 }
 
 .docList {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -168,7 +168,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-3);
   padding: 12px 14px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -192,12 +192,12 @@
 
 .docMeta {
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--text-xs);
 }
 
 .docItem > button {
   flex: none;
-  min-height: 38px;
+  min-height: var(--control-h-sm);
   padding: 0 14px;
 }
 
@@ -222,7 +222,7 @@
 .radio {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   cursor: pointer;
 }
 

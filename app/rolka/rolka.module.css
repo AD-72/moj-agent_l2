@@ -1,0 +1,237 @@
+/* Rolka 9:16. Kolory ze zmiennych --brand-* (app/globals.css), czcionki Cinzel i Lora, ten sam ruch co na stronie powitalnej:
+   tylko przesunięcie i przezroczystość, ta sama krzywa. Rozmiary w cqw (procent szerokości ekranu rolki), więc napisy
+   skalują się razem z oknem. Przy ograniczonych animacjach (prefers-reduced-motion) widać od razu ostatnią planszę. */
+
+.page {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--brand-navy-950);
+  overflow: hidden;
+}
+
+.stage {
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  container-type: inline-size;
+  position: relative;
+  width: min(100vw, calc(100dvh * 9 / 16));
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  background: linear-gradient(170deg, var(--brand-navy-900), var(--brand-navy-950) 70%);
+  color: var(--brand-ink);
+  font-family: var(--font-lora), Georgia, "Times New Roman", serif;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.stage:focus-visible {
+  outline: 3px solid var(--brand-yellow);
+  outline-offset: -6px;
+}
+
+.glow {
+  position: absolute;
+  width: 120cqw;
+  aspect-ratio: 1;
+  right: -50cqw;
+  top: -30cqw;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--brand-yellow-soft), transparent 65%);
+  pointer-events: none;
+}
+
+.ring {
+  position: absolute;
+  width: 64cqw;
+  aspect-ratio: 1;
+  left: -22cqw;
+  bottom: 14cqw;
+  border-radius: 50%;
+  border: 0.5cqw solid var(--brand-line);
+  pointer-events: none;
+  animation: drift 15s linear both;
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4cqw;
+  padding: 0 9cqw;
+}
+
+.sceneOne,
+.sceneThing {
+  animation: sceneInOut var(--dur) var(--ease) var(--start) both;
+}
+
+.problem {
+  margin: 0;
+  font-family: var(--font-cinzel), Georgia, serif;
+  font-size: 11cqw;
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: 0.01em;
+}
+
+.num {
+  color: var(--brand-yellow);
+  font-family: var(--font-cinzel), Georgia, serif;
+  font-size: 15cqw;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.thing {
+  margin: 0;
+  font-family: var(--font-cinzel), Georgia, serif;
+  font-size: 11.5cqw;
+  font-weight: 800;
+  line-height: 1.12;
+}
+
+.line {
+  margin: 0;
+  color: var(--brand-ink-muted);
+  font-size: 6.2cqw;
+  line-height: 1.4;
+}
+
+/* Ostatnia plansza: elementy wjeżdżają po kolei od 10 s i zostają. */
+.final {
+  align-items: flex-start;
+}
+
+.rise {
+  animation: rise 0.9s var(--ease) var(--start) both;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 17cqw;
+  aspect-ratio: 1;
+  border-radius: 24%;
+  background: var(--brand-yellow);
+  color: var(--brand-navy-950);
+}
+
+.mark svg {
+  width: 60%;
+}
+
+.name {
+  margin: 0;
+  font-family: var(--font-cinzel), Georgia, serif;
+  font-size: 7.4cqw;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--brand-yellow);
+}
+
+.slogan {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-cinzel), Georgia, serif;
+  font-size: 11cqw;
+  font-weight: 800;
+  line-height: 1.12;
+}
+
+.accent {
+  color: var(--brand-yellow);
+}
+
+.address {
+  margin: 2cqw 0 0;
+  padding: 3cqw 5cqw;
+  border-radius: 999px;
+  border: 0.6cqw solid var(--brand-yellow);
+  font-size: 5.4cqw;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Pasek czasu: pełny dokładnie po 15 sekundach. */
+.bar {
+  position: absolute;
+  left: 9cqw;
+  right: 9cqw;
+  bottom: 7cqw;
+  height: 1cqw;
+  border-radius: 1cqw;
+  background: var(--brand-yellow);
+  transform-origin: left center;
+  animation: progress 15s linear both;
+}
+
+@keyframes sceneInOut {
+  0% {
+    opacity: 0;
+    transform: translateY(6cqw);
+  }
+  16% {
+    opacity: 1;
+    transform: none;
+  }
+  84% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4cqw);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6cqw);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes drift {
+  from {
+    transform: translate(0, 0);
+  }
+  to {
+    transform: translate(18cqw, -26cqw);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sceneOne,
+  .sceneThing {
+    display: none;
+  }
+
+  .rise,
+  .ring,
+  .bar {
+    animation: none !important;
+  }
+
+  .bar {
+    display: none;
+  }
+}

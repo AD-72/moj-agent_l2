@@ -38,19 +38,18 @@ function polishError(error: { code?: string; message?: string; status?: number }
     case "over_email_send_rate_limit":
       return "Za dużo prób. Odczekaj chwilę i spróbuj ponownie.";
     case "signup_disabled":
-      return "Zakładanie nowych kont jest wyłączone w ustawieniach Supabase (Authentication → Sign In / Providers).";
+      return "Zakładanie nowych kont jest teraz wyłączone. Napisz do administratora.";
     case "email_provider_disabled":
-      return "Logowanie e-mailem jest wyłączone w ustawieniach Supabase (Authentication → Sign In / Providers → Email).";
+      return "Logowanie e-mailem jest teraz niedostępne. Napisz do administratora.";
     case "unexpected_failure":
-      return "Supabase nie mógł wysłać e-maila potwierdzającego. Wyłącz „Confirm email” w ustawieniach Supabase albo spróbuj później.";
+      return "Nie udało się wysłać wiadomości z potwierdzeniem. Spróbuj ponownie później.";
   }
   if (/already registered/i.test(error.message ?? "")) {
     return "Konto z tym adresem e-mail już istnieje. Przejdź do zakładki „Zaloguj się”.";
   }
-  // Nieznany błąd: pokazujemy kod z Supabase, żeby dało się go zdiagnozować.
+  // Nieznany błąd: szczegóły tylko w konsoli (do diagnozy), osoba widzi prosty komunikat.
   console.error("Błąd Supabase Auth:", error);
-  const detail = error.code ?? (error.status ? `HTTP ${error.status}` : "");
-  return `Nie udało się. Spróbuj ponownie za chwilę.${detail ? ` (kod: ${detail})` : ""}`;
+  return "Nie udało się. Spróbuj ponownie za chwilę.";
 }
 
 export default function LoginForm() {
@@ -59,7 +58,8 @@ export default function LoginForm() {
   const next = safeNextPath(params.get("next"));
   // Błąd po powrocie z Google (/login?error=...): pokazujemy tylko znane komunikaty, nigdy surowej treści z adresu.
   const returnedError = GOOGLE_ERRORS[params.get("error") ?? ""] ?? null;
-  const [tab, setTab] = useState<Tab>("login");
+  // Przycisk „Zacznij za darmo” ze strony powitalnej prowadzi tu z ?tryb=rejestracja i otwiera zakładkę „Załóż konto”.
+  const [tab, setTab] = useState<Tab>(params.get("tryb") === "rejestracja" ? "signup" : "login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(returnedError);
@@ -130,10 +130,14 @@ export default function LoginForm() {
         <ThemeToggle />
       </div>
       <div className={styles.loginCard}>
-        <span className={styles.logo} aria-hidden />
+        <span className={styles.logo} aria-hidden>
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+          </svg>
+        </span>
         <h1 className={styles.title}>{tab === "login" ? "Zaloguj się" : "Załóż konto"}</h1>
         <p className={styles.subtitle}>
-          Asystent Pracowni z Oknem na Świat. Każda osoba ma własne konto.
+          Pomocnik biura układa zadania według ważności. Każda osoba ma własne konto i widzi tylko swoje rozmowy.
         </p>
 
         <div className={styles.tabs} role="tablist" aria-label="Logowanie lub rejestracja">
@@ -159,8 +163,7 @@ export default function LoginForm() {
 
         {!configured && (
           <p className={styles.error} role="alert">
-            Logowanie zablokowane: ustaw NEXT_PUBLIC_SUPABASE_URL i NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY w
-            pliku .env.local i uruchom serwer ponownie.
+            Logowanie jest teraz niedostępne. Spróbuj ponownie później albo napisz do administratora.
           </p>
         )}
 

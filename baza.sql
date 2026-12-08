@@ -52,3 +52,8 @@ alter table public.api_usage enable row level security;
 alter table public.security_events enable row level security;
 grant all on table public.api_usage to service_role;
 grant all on table public.security_events to service_role;
+
+-- Panel administratora (/admin/dashboard, /admin/users): serwer (klucz secret) liczy rozmowy na konto i z ostatnich 7 dni.
+-- Czyta tylko kolumny user_id i created_at (liczby, bez tytułów i treści). Przeglądarka nadal widzi tylko własne rozmowy (RLS bez zmian).
+-- Jeśli panel pokazuje przy rozmowach „brak danych”, wklej to w SQL Editor w Supabase:
+grant select on table public.conversations to service_role;
