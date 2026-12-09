@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import styles from "./page.module.css";
+import ThemeToggle from "./theme-toggle";
 
 export default function LoginForm({ configured }: { configured: boolean }) {
   const router = useRouter();
@@ -35,8 +36,14 @@ export default function LoginForm({ configured }: { configured: boolean }) {
   }
 
   return (
-    <>
-      <h1 className={styles.title}>Wpisz hasło</h1>
+    <section className={styles.loginCard} aria-label="Logowanie">
+      <div className={styles.header}>
+        <div className={styles.brand}>
+          <h1 className={styles.title}>Pracownia z Oknem na Świat</h1>
+          <p className={styles.subtitle}>Wpisz hasło, aby przejść do asystenta biura</p>
+        </div>
+        <ThemeToggle />
+      </div>
 
       {!configured && (
         <p className={styles.error} role="alert">
@@ -70,6 +77,6 @@ export default function LoginForm({ configured }: { configured: boolean }) {
           {error}
         </p>
       )}
-    </>
+    </section>
   );
 }

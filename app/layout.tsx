@@ -13,13 +13,19 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Mój chatbot",
-  description: "Mój pierwszy chatbot - LABA",
+  title: "Pracownia z Oknem na Świat — Asystent",
+  description: "Asystent biura Pracowni z Oknem na Świat: czat z narzędziami, obrazy i analiza wiadomości.",
 };
+
+// Przed pierwszym malowaniem odczytuje zapisany motyw (light/dark), żeby uniknąć mignięcia.
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("pracownia-theme");if(t==="light"||t==="dark"){document.documentElement.dataset.theme=t;}}catch(e){}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="pl" className={`${geistSans.variable} ${geistMono.variable}`}>
+    <html lang="pl" className={`${geistSans.variable} ${geistMono.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body suppressHydrationWarning>{children}</body>
     </html>
   );

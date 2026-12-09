@@ -6,9 +6,14 @@ import {
   extractAnalysis,
   type AnalysisFailure,
 } from "@/lib/analysis";
-import type { ChatMessage } from "@/lib/chat-types";
-import { dniWolneISwietaTool } from "@/lib/holidays-tool";
+import { katalogKsiazekTool } from "@/lib/books-tool";
+import { kalkulatorTool } from "@/lib/calculator-tool";
+import type { AgentStopReason, ChatMessage } from "@/lib/chat-types";
+import { walutyTool } from "@/lib/currency-tool";
+import { createDiagnosticsTool } from "@/lib/diagnostics-tool";
+import { swietaTool } from "@/lib/holidays-tool";
 import { createImageTool, generateBrandedImage } from "@/lib/image-tool";
+import { notatkiTool } from "@/lib/notes-tool";
 import { wycenaZajecTool } from "@/lib/pricing-tool";
 import {
   agentAnalyzeRequestSchema,
@@ -19,11 +24,14 @@ import {
 import { kalendarzFeriiIWakacjiTool } from "@/lib/school-holidays-tool";
 import { hasValidSession } from "@/lib/session";
 import { ANALYSIS_INSTRUCTIONS, CHAT_INSTRUCTIONS } from "@/lib/system-prompt";
-import { aktualnyCzasTool, getCurrentTimeTool } from "@/lib/time-tool";
-import { asystentPogodowyTool } from "@/lib/weather-tool";
+import { czasTool } from "@/lib/time-tool";
+import { pogodaTool } from "@/lib/weather-tool";
+import { wikipediaTool } from "@/lib/wikipedia-tool";
 
 const ANALYZE_TIMEOUT_MS = 60_000;
-const MAX_CHAT_STEPS = 5;
+const CHAT_TIMEOUT_MS = 60_000;
+const MAX_CHAT_STEPS = 6;
+const MAX_TOOL_CALLS = 16;
 
 function failJson(failure: AnalysisFailure) {
   return Response.json(
@@ -149,17 +157,31 @@ export async function POST(req: Request) {
       });
     }
 
-    const tools = {
-      aktualnyCzas: aktualnyCzasTool,
-      getCurrentTime: getCurrentTimeTool,
-      asystentPogodowy: asystentPogodowyTool,
-      dniWolneISwieta: dniWolneISwietaTool,
-      kalendarzFeriiIWakacji: kalendarzFeriiIWakacjiTool,
+    const baseTools = {
+      pogoda: pogodaTool,
+      waluty: walutyTool,
+      swieta: swietaTool,
+      wikipedia: wikipediaTool,
+      kalkulator: kalkulatorTool,
+      czas: czasTool,
+      notatki: notatkiTool,
+      katalogKsiazek: katalogKsiazekTool,
       wycenaZajec: wycenaZajecTool,
+      kalendarzFeriiIWakacji: kalendarzFeriiIWakacjiTool,
       wygenerujObraz: createImageTool(apiKey),
       webSearch: openrouter.tools.webSearch({ maxResults: 3, engine: "native" }),
     };
 
+    const tools = {
+      ...baseTools,
+      diagnostyka: createDiagnosticsTool({
+        model,
+        toolNames: [...Object.keys(baseTools), "diagnostyka"],
+        maxSteps: MAX_CHAT_STEPS,
+      }),
+    };
+
+    const startedAt = Date.now();
     const modelMessages = await convertToModelMessages(messages as ChatMessage[], { tools });
 
     const result = streamText({
@@ -167,10 +189,16 @@ export async function POST(req: Request) {
       messages: modelMessages,
       instructions: CHAT_INSTRUCTIONS,
       tools,
-      stopWhen: isStepCount(MAX_CHAT_STEPS),
+      stopWhen: [
+        isStepCount(MAX_CHAT_STEPS),
+        ({ steps }) =>
+          steps.reduce((sum, step) => sum + step.toolCalls.length, 0) >= MAX_TOOL_CALLS,
+      ],
+      abortSignal: AbortSignal.any([req.signal, AbortSignal.timeout(CHAT_TIMEOUT_MS)]),
     });
 
     let stepCount = 0;
+    let toolCallCount = 0;
     let lastFinishReason: string | undefined;
     let hasText = false;
 
@@ -181,23 +209,39 @@ export async function POST(req: Request) {
           hasText = true;
           return undefined;
         }
+        if (part.type === "tool-call") {
+          toolCallCount += 1;
+          return undefined;
+        }
         if (part.type === "finish-step") {
           stepCount += 1;
           lastFinishReason = part.finishReason;
           return part.response.modelId ? { modelId: part.response.modelId } : undefined;
         }
         if (part.type === "finish") {
-          const stoppedAtStepLimit =
-            stepCount >= MAX_CHAT_STEPS && (lastFinishReason === "tool-calls" || !hasText);
+          const durationMs = Date.now() - startedAt;
+          let stopReason: AgentStopReason | undefined;
+          if (toolCallCount >= MAX_TOOL_CALLS && (lastFinishReason === "tool-calls" || !hasText)) {
+            stopReason = "tool_limit";
+          } else if (stepCount >= MAX_CHAT_STEPS && (lastFinishReason === "tool-calls" || !hasText)) {
+            stopReason = "step_limit";
+          }
           return {
             retrievedAt: new Date().toISOString(),
-            ...(stoppedAtStepLimit ? { stoppedAtStepLimit: true } : {}),
+            stepCount,
+            toolCallCount,
+            durationMs,
+            maxSteps: MAX_CHAT_STEPS,
+            ...(stopReason ? { stopReason } : {}),
           };
         }
         return undefined;
       },
       onError: (error) => {
         console.error("Błąd agenta (/api/agent):", error);
+        if (error instanceof Error && error.name === "TimeoutError") {
+          return "Przekroczono limit czasu 60 sekund na zadanie. Spróbuj zawęzić pytanie.";
+        }
         return "Model nie odpowiedział. Sprawdź klucz, nazwę modelu i środki na koncie OpenRouter.";
       },
     });

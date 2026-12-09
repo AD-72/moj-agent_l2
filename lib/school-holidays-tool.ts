@@ -5,7 +5,7 @@ import { z } from "zod";
 // wakacji letnich i przerw świątecznych z darmowego API OpenHolidays (bez klucza).
 // Dokumentacja: https://openholidaysapi.org/SchoolHolidays oraz /Subdivisions
 const API_BASE = "https://openholidaysapi.org";
-const TIMEOUT_MS = 5000;
+const TIMEOUT_MS = 10_000;
 const MIN_YEAR = 2020;
 const MAX_YEAR = 2030;
 
@@ -306,6 +306,9 @@ export async function getPolishSchoolHolidays(params: {
       pobrano: formatRetrieved(new Date()),
     };
   } catch (error) {
+    if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+      return { ok: false, blad: "Źródło kalendarza ferii (openholidaysapi.org) nie odpowiada." };
+    }
     console.error("Błąd pobierania kalendarza ferii z openholidaysapi.org:", error);
     return {
       ok: false,

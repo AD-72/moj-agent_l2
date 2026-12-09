@@ -1,10 +1,15 @@
 import type { UIMessage } from "ai";
 
+export type AgentStopReason = "step_limit" | "tool_limit" | "timeout";
+
 // Typ wiadomości czatu współdzielony przez serwer i przeglądarkę (bez importów serwerowych).
-// retrievedAt: czas zakończenia odpowiedzi ustawiony przez serwer (ISO); służy do podpisu
-// „pobrano:” pod listą źródeł.
 export type ChatMessage = UIMessage<{
   retrievedAt?: string;
   modelId?: string;
-  stoppedAtStepLimit?: boolean;
+  stepCount?: number;
+  toolCallCount?: number;
+  durationMs?: number;
+  maxSteps?: number;
+  stopReason?: AgentStopReason;
+  stoppedByUser?: boolean;
 }>;

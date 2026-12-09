@@ -1,22 +1,55 @@
 import { tool } from "ai";
 import { z } from "zod";
 
-// Narzędzie dla modelu: aktualna data i godzina z internetu (timeapi.io).
-// Działa tylko na serwerze. Nie wysyła żadnych sekretów ani danych rozmowy.
+// Narzędzie „czas”: aktualna data, dzień tygodnia, godzina i różnica względem Polski
+// w podanej strefie czasowej lub dla nazwy miasta (bez zależności od zewnętrznego API).
+const WARSAW = "Europe/Warsaw";
 
-const DEFAULT_TIME_ZONE = "Europe/Warsaw";
-const TIME_API = "https://timeapi.io/api/Time/current/zone";
+const CITY_TIMEZONES: Record<string, string> = {
+  warszawa: "Europe/Warsaw",
+  krakow: "Europe/Warsaw",
+  polska: "Europe/Warsaw",
+  lizbona: "Europe/Lisbon",
+  porto: "Europe/Lisbon",
+  portugalia: "Europe/Lisbon",
+  londyn: "Europe/London",
+  rzym: "Europe/Rome",
+  madryt: "Europe/Madrid",
+  barcelona: "Europe/Madrid",
+  paryz: "Europe/Paris",
+  berlin: "Europe/Berlin",
+  ateny: "Europe/Athens",
+  oslo: "Europe/Oslo",
+  praga: "Europe/Prague",
+  wieden: "Europe/Vienna",
+  zurich: "Europe/Zurich",
+  zurych: "Europe/Zurich",
+  "nowy jork": "America/New_York",
+  tokio: "Asia/Tokyo",
+  sydney: "Australia/Sydney",
+};
 
-const apiResponse = z.object({
-  year: z.number(),
-  month: z.number(),
-  day: z.number(),
-  hour: z.number(),
-  minute: z.number(),
-  seconds: z.number(),
-  timeZone: z.string(),
-  dstActive: z.boolean().optional(),
-});
+const POLISH_DIACRITICS: Record<string, string> = {
+  ą: "a",
+  ć: "c",
+  ę: "e",
+  ł: "l",
+  ń: "n",
+  ó: "o",
+  ś: "s",
+  ź: "z",
+  ż: "z",
+};
+
+export function resolveTimeZone(input?: string): string {
+  const trimmed = input?.trim();
+  if (!trimmed) return WARSAW;
+  const normalized = trimmed
+    .toLowerCase()
+    .replace(/[ąćęłńóśźż]/g, (ch) => POLISH_DIACRITICS[ch] ?? ch)
+    .replace(/\s+/g, " ");
+  return CITY_TIMEZONES[normalized] ?? trimmed;
+}
 
 export function isValidTimeZone(timeZone: string): boolean {
   try {
@@ -27,96 +60,108 @@ export function isValidTimeZone(timeZone: string): boolean {
   }
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
+function getZoneOffsetMinutes(timeZone: string, date: Date): number {
+  const formatParts = (tz: string) =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: tz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).formatToParts(date);
 
-async function fromInternet(timeZone: string) {
-  const url = `${TIME_API}?timeZone=${encodeURIComponent(timeZone)}`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(5000), cache: "no-store" });
-  if (!res.ok) throw new Error(`timeapi.io: HTTP ${res.status}`);
-  const t = apiResponse.parse(await res.json());
-  const weekday = new Date(Date.UTC(t.year, t.month - 1, t.day)).toLocaleDateString("pl-PL", {
-    weekday: "long",
-    timeZone: "UTC",
-  });
-  return {
-    source: "internet (timeapi.io)",
-    timeZone: t.timeZone,
-    date: `${pad(t.day)}.${pad(t.month)}.${t.year}`,
-    time: `${pad(t.hour)}:${pad(t.minute)}:${pad(t.seconds)}`,
-    weekday,
-    summerTime: t.dstActive ?? null,
+  const toUtcTimestamp = (parts: Intl.DateTimeFormatPart[]) => {
+    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+    const hour = get("hour") === 24 ? 0 : get("hour");
+    return Date.UTC(get("year"), get("month") - 1, get("day"), hour, get("minute"), get("second"));
   };
+
+  return Math.round((toUtcTimestamp(formatParts(timeZone)) - toUtcTimestamp(formatParts("UTC"))) / 60_000);
 }
 
-// Awaryjnie: zegar serwera. Wynik jest wyraźnie oznaczony, żeby model nie
-// przedstawiał go użytkownikowi jako czasu pobranego z internetu.
-function fromServerClock(timeZone: string) {
-  const now = new Date();
-  const opts = { timeZone } as const;
-  return {
-    source: "zegar serwera (internet niedostępny)",
-    timeZone,
-    date: now.toLocaleDateString("pl-PL", { ...opts, day: "2-digit", month: "2-digit", year: "numeric" }),
-    time: now.toLocaleTimeString("pl-PL", { ...opts, hour12: false }),
-    weekday: now.toLocaleDateString("pl-PL", { ...opts, weekday: "long" }),
-    summerTime: null,
-  };
+function formatOffsetDiff(diffMinutes: number): string {
+  if (diffMinutes === 0) return "taki sam czas jak w Polsce";
+  const sign = diffMinutes > 0 ? "+" : "-";
+  const abs = Math.abs(diffMinutes);
+  const hours = Math.floor(abs / 60);
+  const mins = abs % 60;
+  return mins === 0
+    ? `${sign}${hours} godz. względem Polski`
+    : `${sign}${hours} godz. ${mins} min względem Polski`;
 }
 
-export async function getCurrentTime(timeZone: string = DEFAULT_TIME_ZONE) {
-  if (!isValidTimeZone(timeZone)) {
-    return { error: `Nieznana strefa czasowa: ${timeZone.slice(0, 50)}. Użyj nazwy IANA, np. Europe/Warsaw.` };
+export type TimeResult =
+  | {
+      ok: true;
+      strefa: string;
+      data: string;
+      isoData: string;
+      dzienTygodnia: string;
+      godzina: string;
+      roznicaWzgledemPolski: string;
+      pobrano: string;
+    }
+  | { ok: false; blad: string };
+
+export function getTimeInZone(strefa?: string, now: Date = new Date()): TimeResult {
+  const resolved = resolveTimeZone(strefa);
+  if (!isValidTimeZone(resolved)) {
+    return {
+      ok: false,
+      blad: `Nieznana strefa czasowa „${String(strefa).slice(0, 50)}”. Podaj nazwę IANA (np. Europe/Lisbon, America/New_York) albo nazwę miasta.`,
+    };
   }
-  try {
-    return await fromInternet(timeZone);
-  } catch (error) {
-    console.error("Błąd pobierania czasu z internetu:", error);
-    return fromServerClock(timeZone);
-  }
-}
 
-export const getCurrentTimeTool = tool({
-  description:
-    "Zwraca aktualną datę i godzinę pobraną z internetu dla podanej strefy czasowej. Użyj TYLKO, gdy użytkownik pyta o czas w strefie innej niż Polska (np. Nowy Jork, Tokio). Dla czasu w Polsce użyj narzędzia aktualnyCzas.",
-  inputSchema: z.object({
-    timeZone: z
-      .string()
-      .max(64)
-      .optional()
-      .describe("Strefa czasowa IANA, np. Europe/Warsaw lub America/New_York. Domyślnie Europe/Warsaw."),
-  }),
-  execute: async ({ timeZone }) => getCurrentTime(timeZone),
-});
-
-// ---- Narzędzie aktualnyCzas: zwykła funkcja (function calling), czas z zegara serwera ----
-
-const WARSAW = "Europe/Warsaw";
-
-// Czysta funkcja (łatwa do przetestowania): data, dzień tygodnia i godzina w Warszawie.
-export function warsawNow(now: Date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: WARSAW,
+    timeZone: resolved,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   }).formatToParts(now);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  const isoDate = `${get("year")}-${get("month")}-${get("day")}`;
+  const isoData = `${get("year")}-${get("month")}-${get("day")}`;
+  const data = `${get("day")}.${get("month")}.${get("year")}`;
+  const dzienTygodnia = now.toLocaleDateString("pl-PL", { timeZone: resolved, weekday: "long" });
+  const godzina = now.toLocaleTimeString("pl-PL", { timeZone: resolved, hour12: false });
+
+  const diffMinutes = getZoneOffsetMinutes(resolved, now) - getZoneOffsetMinutes(WARSAW, now);
+
+  const pobrano =
+    now.toLocaleString("pl-PL", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: WARSAW,
+    }) + " (czas polski)";
+
   return {
-    timeZone: WARSAW,
-    date: `${get("day")}.${get("month")}.${get("year")}`,
-    isoDate, // RRRR-MM-DD, ułatwia modelowi liczenie „jutro” i „za ile dni”
-    weekday: now.toLocaleDateString("pl-PL", { timeZone: WARSAW, weekday: "long" }),
-    time: now.toLocaleTimeString("pl-PL", { timeZone: WARSAW, hour12: false }),
+    ok: true,
+    strefa: resolved,
+    data,
+    isoData,
+    dzienTygodnia,
+    godzina,
+    roznicaWzgledemPolski: formatOffsetDiff(diffMinutes),
+    pobrano,
   };
 }
 
-export const aktualnyCzasTool = tool({
+export const czasTool = tool({
   description:
-    "Zwraca dzisiejszą datę, dzień tygodnia i aktualną godzinę w Polsce (strefa Europe/Warsaw). " +
-    "Użyj, gdy pytanie dotyczy „dziś”, „jutro”, „pojutrze”, „za ile dni”, „ile dni zostało”, " +
-    "dnia tygodnia, aktualnej godziny albo gdy musisz znać dzisiejszą datę, żeby coś policzyć. " +
-    "Nie zgaduj daty z pamięci: zawsze wywołaj to narzędzie. Nie przyjmuje argumentów.",
-  inputSchema: z.object({}),
-  execute: async () => warsawNow(),
+    "Zwraca aktualną datę, dzień tygodnia, godzinę oraz różnicę czasu względem Polski dla podanej strefy czasowej lub miasta (domyślnie Europe/Warsaw). " +
+    "Użyj przy każdym pytaniu o „dziś”, „jutro”, „za ile dni”, „ile dni zostało”, o aktualną godzinę w Polsce lub w innym mieście/strefie (np. Lizbona, Nowy Jork, Tokio). " +
+    "Nie zgaduj daty ani godziny z pamięci — zawsze wywołaj to narzędzie.",
+  inputSchema: z.object({
+    strefa: z
+      .string()
+      .max(64)
+      .optional()
+      .describe("Strefa czasowa IANA (np. Europe/Lisbon, America/New_York) lub miasto (np. Lizbona). Domyślnie Europe/Warsaw."),
+  }),
+  execute: async ({ strefa }) => getTimeInZone(strefa),
 });

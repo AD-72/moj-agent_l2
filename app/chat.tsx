@@ -12,7 +12,7 @@ import {
   validateClientImageFile,
 } from "@/lib/image-validation";
 import { collectSources, formatRetrieved } from "@/lib/sources";
-import { usedToolLabels } from "@/lib/tool-labels";
+import { extractToolSteps, summarizePartialToolOutputs } from "@/lib/tool-labels";
 import styles from "./page.module.css";
 
 type PendingImage = {
@@ -30,6 +30,9 @@ type GeneratedImageItem = {
   modelId: string;
   brandStyle?: string;
 };
+
+const REACT_SCENARIO_PROMPT =
+  "Sprawdź termin ferii zimowych 2026 w województwie mazowieckim, następnie sprawdź czy w tym miesiącu wypadają w Polsce święta ustawowe, potem wyceń pakiet 5 zajęć egzaminacyjnych po 90 minut i na końcu zapisz w notatkach biura gotowy szkic oferty z terminem, statusem świąt i ceną.";
 
 const IMAGE_SUGGESTIONS = [
   "Minimalistyczny plakat na korepetycje z matematyki i informatyki, styl zeszytu, ciepłe kolory",
@@ -88,13 +91,37 @@ export default function Chat() {
   );
 
   // Wysyła historię rozmowy do wspólnego endpointu /api/agent (mode: "chat").
-  const { messages, sendMessage, status, error, clearError } = useChat<ChatMessage>({
-    transport,
-    onError: (e) => {
-      // Sesja wygasła: odśwież stronę, serwer pokaże ekran hasła.
-      if ((e as { statusCode?: number }).statusCode === 401) router.refresh();
-    },
-  });
+  const { messages, setMessages, sendMessage, stop, status, error, clearError } =
+    useChat<ChatMessage>({
+      transport,
+      onError: (e) => {
+        // Sesja wygasła: odśwież stronę, serwer pokaże ekran hasła.
+        if ((e as { statusCode?: number }).statusCode === 401) router.refresh();
+      },
+    });
+
+  async function handleStop() {
+    await stop();
+    setMessages((prev) => {
+      const lastMsg = prev[prev.length - 1];
+      if (lastMsg?.role === "assistant") {
+        return prev.map((m, idx) =>
+          idx === prev.length - 1
+            ? { ...m, metadata: { ...m.metadata, stoppedByUser: true } }
+            : m,
+        );
+      }
+      return [
+        ...prev,
+        {
+          id: `stopped-${Date.now()}`,
+          role: "assistant",
+          parts: [],
+          metadata: { stoppedByUser: true },
+        },
+      ];
+    });
+  }
 
   const chatBusy = status === "submitted" || status === "streaming";
   const busy = chatBusy || generatingImage;
@@ -276,10 +303,25 @@ export default function Chat() {
   return (
     <>
       <section className={styles.chat} aria-label="Rozmowa" aria-live="polite">
+        {messages.length === 0 && generatedImages.length === 0 && !thinking && !generatingImage && (
+          <p className={styles.emptyState}>
+            Zadaj pytanie o zajęcia, ceny, ferie, pogodę, wyślij zdjęcie albo wygeneruj grafikę w
+            stylu Pracowni.
+          </p>
+        )}
         {messages.map((message, index) => {
           const sources = message.role === "assistant" ? collectSources(message.parts) : [];
           const retrieved = formatRetrieved(message.metadata?.retrievedAt);
-          const tools = message.role === "assistant" ? usedToolLabels(message.parts) : [];
+          const toolSteps = message.role === "assistant" ? extractToolSteps(message.parts) : [];
+          const hasAssistantText =
+            message.role === "assistant" &&
+            message.parts.some((p) => p.type === "text" && p.text.trim().length > 0);
+          const partialFindings =
+            message.role === "assistant" && !hasAssistantText
+              ? summarizePartialToolOutputs(
+                  message.parts as ReadonlyArray<{ type: string; state?: string; output?: unknown }>,
+                )
+              : [];
           const previousMessage = index > 0 ? messages[index - 1] : null;
           const repliedToImage =
             message.role === "assistant" &&
@@ -291,12 +333,19 @@ export default function Chat() {
             <Fragment key={message.id}>
               {renderGeneratedSlot(index)}
               <div className={message.role === "user" ? styles.user : styles.assistant}>
-                {tools.length > 0 && (
-                  <div className={styles.tools} aria-label="Użyte narzędzia">
-                    {tools.map((label) => (
-                      <span key={label} className={styles.tool}>
-                        {label}
-                      </span>
+                {toolSteps.length > 0 && (
+                  <div className={styles.stepsChain} aria-label="Kolejność kroków narzędzi">
+                    {toolSteps.map((item, idx) => (
+                      <Fragment key={`${item.step}-${item.name}`}>
+                        {idx > 0 && (
+                          <span className={styles.stepArrow} aria-hidden="true">
+                            →
+                          </span>
+                        )}
+                        <span className={styles.tool}>
+                          {item.step}. {item.label}
+                        </span>
+                      </Fragment>
                     ))}
                   </div>
                 )}
@@ -374,8 +423,26 @@ export default function Chat() {
                   }
                   return null;
                 })}
-                {message.role === "assistant" && message.metadata?.stoppedAtStepLimit && (
-                  <p className={styles.stepLimit}>Przerwałem po 5 krokach.</p>
+                {message.role === "assistant" &&
+                  (message.metadata?.stopReason === "step_limit" ||
+                    message.metadata?.stopReason === "tool_limit") && (
+                    <div className={styles.limitNotice}>
+                      <p className={styles.stepLimit}>
+                        {message.metadata.stopReason === "tool_limit"
+                          ? "Zatrzymałem się po limicie 16 wywołań narzędzi."
+                          : `Zatrzymałem się po ${message.metadata.maxSteps ?? 6} krokach.`}
+                      </p>
+                      {!hasAssistantText && partialFindings.length > 0 && (
+                        <ul className={styles.partialList}>
+                          {partialFindings.map((line, idx) => (
+                            <li key={idx}>{line}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                {message.role === "assistant" && message.metadata?.stoppedByUser && (
+                  <p className={styles.stoppedNotice}>Przerwane przez użytkownika.</p>
                 )}
                 {repliedToImage && modelId && (
                   <div className={styles.modelRow}>
@@ -385,16 +452,29 @@ export default function Chat() {
                 {sources.length > 0 && (
                   <div className={styles.sources}>
                     <strong>Źródła</strong>
-                    <ul>
+                    <div className={styles.sourcePills}>
                       {sources.map((source) => (
-                        <li key={source.url}>
-                          <a href={source.url} target="_blank" rel="noopener noreferrer">
-                            {source.title}
-                          </a>
-                        </li>
+                        <a
+                          key={source.url}
+                          href={source.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={styles.sourcePill}
+                        >
+                          {source.title}
+                        </a>
                       ))}
-                    </ul>
-                    {retrieved && <small>pobrano: {retrieved}</small>}
+                    </div>
+                    {retrieved && <small className={styles.sourceTime}>pobrano: {retrieved}</small>}
+                  </div>
+                )}
+                {message.role === "assistant" && message.metadata?.stepCount !== undefined && (
+                  <div className={styles.metricsRow}>
+                    <small className={styles.metricsText}>
+                      Kroki: {message.metadata.stepCount} · Wywołania narzędzi:{" "}
+                      {message.metadata.toolCallCount ?? 0} · Czas:{" "}
+                      {((message.metadata.durationMs ?? 0) / 1000).toFixed(1)} s
+                    </small>
                   </div>
                 )}
               </div>
@@ -404,8 +484,26 @@ export default function Chat() {
 
         {renderGeneratedSlot(messages.length)}
 
-        {thinking && <p className={styles.waiting}>Chatbot myśli…</p>}
-        {generatingImage && <p className={styles.waiting}>Generuję obraz…</p>}
+        {thinking && (
+          <div className={styles.typingIndicator} aria-live="polite">
+            <span className={styles.typingDots} aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+            <span>Agent pisze…</span>
+          </div>
+        )}
+        {generatingImage && (
+          <div className={styles.typingIndicator} aria-live="polite">
+            <span className={styles.typingDots} aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+            <span>Generuję obraz…</span>
+          </div>
+        )}
 
         {combinedError && (
           <p className={styles.error} role="alert">
@@ -414,84 +512,105 @@ export default function Chat() {
         )}
       </section>
 
-      {pendingImage && (
-        <div className={styles.attachmentPreview}>
-          <img
-            src={pendingImage.dataUrl}
-            alt={pendingImage.filename}
-            className={styles.previewThumb}
+      <div className={styles.composer}>
+        {pendingImage && (
+          <div className={styles.attachmentPreview}>
+            <img
+              src={pendingImage.dataUrl}
+              alt={pendingImage.filename}
+              className={styles.previewThumb}
+            />
+            <span className={styles.attachmentName}>{pendingImage.filename}</span>
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => setPendingImage(null)}
+              disabled={busy}
+            >
+              Usuń
+            </button>
+          </div>
+        )}
+
+        <form className={styles.form} onSubmit={handleSubmit}>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            hidden
+            onChange={handleFileChange}
           />
-          <span className={styles.attachmentName}>{pendingImage.filename}</span>
-          <button
-            type="button"
-            className={styles.secondary}
-            onClick={() => setPendingImage(null)}
-            disabled={busy}
-          >
-            Usuń
-          </button>
-        </div>
-      )}
+          <input
+            ref={textInputRef}
+            className={styles.input}
+            type="text"
+            name="message"
+            placeholder="Napisz wiadomość albo opis obrazu..."
+            aria-label="Wiadomość"
+            value={input}
+            onChange={(e) => {
+              setInput(e.target.value);
+              if (clientError) setClientError(null);
+            }}
+          />
+          <div className={styles.formActions}>
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => fileInputRef.current?.click()}
+              disabled={busy}
+            >
+              Dodaj zdjęcie
+            </button>
+            <button className={styles.button} type="submit" disabled={!canSend}>
+              {chatBusy ? "Czekaj…" : "Wyślij"}
+            </button>
+            {chatBusy && (
+              <button type="button" className={styles.stopButton} onClick={handleStop}>
+                Stop
+              </button>
+            )}
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={handleGenerateImage}
+              disabled={!canGenerateImage}
+            >
+              {generatingImage ? "Generuję…" : "Wygeneruj obraz"}
+            </button>
+          </div>
+        </form>
 
-      <form className={styles.form} onSubmit={handleSubmit}>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          hidden
-          onChange={handleFileChange}
-        />
-        <button
-          type="button"
-          className={styles.secondary}
-          onClick={() => fileInputRef.current?.click()}
-          disabled={busy}
-        >
-          Dodaj zdjęcie
-        </button>
-        <input
-          ref={textInputRef}
-          className={styles.input}
-          type="text"
-          name="message"
-          placeholder="Napisz wiadomość albo opis obrazu..."
-          aria-label="Wiadomość"
-          value={input}
-          onChange={(e) => {
-            setInput(e.target.value);
-            if (clientError) setClientError(null);
-          }}
-        />
-        <button className={styles.button} type="submit" disabled={!canSend}>
-          {chatBusy ? "Czekaj…" : "Wyślij"}
-        </button>
-        <button
-          type="button"
-          className={styles.secondary}
-          onClick={handleGenerateImage}
-          disabled={!canGenerateImage}
-        >
-          {generatingImage ? "Generuję…" : "Wygeneruj obraz"}
-        </button>
-      </form>
-
-      <div className={styles.suggestions} aria-label="Podpowiedzi opisów obrazu">
-        <span className={styles.suggestionsLabel}>Podpowiedzi obrazu:</span>
-        {IMAGE_SUGGESTIONS.map((suggestion) => (
+        <div className={styles.suggestions} aria-label="Scenariusz i podpowiedzi">
           <button
-            key={suggestion}
             type="button"
             className={styles.suggestionBtn}
             disabled={busy}
             onClick={() => {
               setClientError(null);
-              setInput(suggestion);
+              setInput(REACT_SCENARIO_PROMPT);
               textInputRef.current?.focus();
             }}
           >
-            {suggestion}
+            🧭 Scenariusz: Oferta kursu feryjnego (4 kroki)
           </button>
-        ))}
+          <span className={styles.suggestionsLabel}>Podpowiedzi obrazu:</span>
+          {IMAGE_SUGGESTIONS.map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              className={styles.suggestionBtn}
+              disabled={busy}
+              onClick={() => {
+                setClientError(null);
+                setInput(suggestion);
+                textInputRef.current?.focus();
+              }}
+            >
+              {suggestion}
+            </button>
+          ))}
+        </div>
       </div>
     </>
   );

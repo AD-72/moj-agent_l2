@@ -1,13 +1,78 @@
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+  --background: #f8f6f2;
+  --surface: #ffffff;
+  --surface-muted: #f1ede5;
+  --surface-elevated: rgba(255, 255, 255, 0.94);
+  --foreground: #161a24;
+  --muted: #525b6e;
+  --border: #e2ded6;
+  --border-strong: #c9c3b8;
+  --primary: #1e3a8a;
+  --primary-hover: #172d6e;
+  --primary-foreground: #ffffff;
+  --accent: #b45309;
+  --badge-bg: #e0e7ff;
+  --badge-text: #1e3a8a;
+  --source-bg: #eef2ff;
+  --source-text: #1e40af;
+  --source-hover: #dbeafe;
+  --error-bg: #fee2e2;
+  --error-text: #991b1b;
+  --error-border: #fecaca;
+  --shadow: 0 8px 28px rgba(22, 26, 36, 0.06);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --background: #0d121d;
+    --surface: #141b2b;
+    --surface-muted: #1b2438;
+    --surface-elevated: rgba(20, 27, 43, 0.94);
+    --foreground: #f1f5f9;
+    --muted: #a6b2c8;
+    --border: #28334d;
+    --border-strong: #39486b;
+    --primary: #2563eb;
+    --primary-hover: #1d4ed8;
+    --primary-foreground: #ffffff;
+    --accent: #f59e0b;
+    --badge-bg: #1e2d4f;
+    --badge-text: #bfdbfe;
+    --source-bg: #192540;
+    --source-text: #93c5fd;
+    --source-hover: #223257;
+    --error-bg: #3b171b;
+    --error-text: #fecaca;
+    --error-border: #7f1d1d;
+    --shadow: 0 10px 32px rgba(0, 0, 0, 0.35);
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0d121d;
+  --surface: #141b2b;
+  --surface-muted: #1b2438;
+  --surface-elevated: rgba(20, 27, 43, 0.94);
+  --foreground: #f1f5f9;
+  --muted: #a6b2c8;
+  --border: #28334d;
+  --border-strong: #39486b;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-foreground: #ffffff;
+  --accent: #f59e0b;
+  --badge-bg: #1e2d4f;
+  --badge-text: #bfdbfe;
+  --source-bg: #192540;
+  --source-text: #93c5fd;
+  --source-hover: #223257;
+  --error-bg: #3b171b;
+  --error-text: #fecaca;
+  --error-border: #7f1d1d;
+  --shadow: 0 10px 32px rgba(0, 0, 0, 0.35);
 }
 
 html {
@@ -26,7 +91,8 @@ body {
   flex-direction: column;
   color: var(--foreground);
   background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -42,8 +108,8 @@ a {
   text-decoration: none;
 }
 
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
-  }
+button,
+input,
+textarea {
+  font-family: inherit;
 }
