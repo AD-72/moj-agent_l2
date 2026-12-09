@@ -5,6 +5,10 @@ const KNOWN: Record<string, string> = {
   aktualnyCzas: "🕒 aktualnyCzas",
   getCurrentTime: "🕒 getCurrentTime",
   asystentPogodowy: "🌦 asystentPogodowy",
+  dniWolneISwieta: "📅 dniWolneISwieta",
+  kalendarzFeriiIWakacji: "🎒 kalendarzFeriiIWakacji",
+  wycenaZajec: "🧮 wycenaZajec",
+  wygenerujObraz: "🎨 wygenerujObraz",
 };
 
 export function usedToolLabels(parts: ReadonlyArray<{ type: string }>): string[] {

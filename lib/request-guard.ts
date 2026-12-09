@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { validateImageFilePart } from "./image-validation";
 
 // Kontrola tego, co przeglądarka może wysłać do serwera. Przeglądarka dostarcza WYŁĄCZNIE
 // treść wiadomości. Instrukcja, schemat, narzędzia i uprawnienia są ustawiane na serwerze.
@@ -9,6 +10,16 @@ export const MAX_MESSAGE_LENGTH = 4000;
 // permissions, schema...) jest odrzucane, a nie ignorowane po cichu.
 export const analyzeRequestSchema = z.strictObject({
   message: z.string(),
+});
+
+export const agentAnalyzeRequestSchema = z.strictObject({
+  mode: z.literal("analyze"),
+  message: z.string(),
+});
+
+export const agentImageRequestSchema = z.strictObject({
+  mode: z.literal("image"),
+  prompt: z.string(),
 });
 
 // Zwykły czat: przeglądarka przysyła historię rozmowy, więc nie może w niej podawać
@@ -27,7 +38,13 @@ export function findForbiddenChatContent(messages: unknown): string | null {
     if (role === "user") {
       for (const p of parts) {
         const type = (p as { type?: unknown } | null)?.type;
-        if (type !== "text") return `niedozwolona część wiadomości użytkownika: ${String(type).slice(0, 30)}`;
+        if (type === "text") continue;
+        if (type === "file") {
+          const fileError = validateImageFilePart(p);
+          if (fileError) return fileError;
+          continue;
+        }
+        return `niedozwolona część wiadomości użytkownika: ${String(type).slice(0, 30)}`;
       }
     }
   }

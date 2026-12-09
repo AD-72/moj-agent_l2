@@ -222,3 +222,116 @@
   background: #e0e7ff;
   color: #1e3a8a;
 }
+
+.form {
+  flex-wrap: wrap;
+}
+
+.thumb {
+  display: block;
+  max-width: 180px;
+  max-height: 180px;
+  border-radius: 6px;
+  margin-bottom: 6px;
+  object-fit: cover;
+}
+
+.generatedImage {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  border-radius: 6px;
+  margin-bottom: 8px;
+}
+
+.imageMetaRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.downloadLink {
+  display: inline-block;
+  padding: 4px 10px;
+  font-size: 0.85rem;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+  background: #fff;
+}
+
+.modelRow {
+  margin-top: 6px;
+}
+
+.modelTag {
+  display: block;
+  font-size: 0.78rem;
+  color: #666;
+}
+
+.attachmentPreview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+}
+
+.previewThumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.attachmentName {
+  flex: 1;
+  font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.suggestionsLabel {
+  font-size: 0.82rem;
+  color: #666;
+}
+
+.suggestionBtn {
+  font-size: 0.82rem;
+  padding: 4px 10px;
+  border: 1px solid #ccc;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.suggestionBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.toolImageBlock {
+  margin: 8px 0;
+}
+
+.stepLimit {
+  margin-top: 8px;
+  font-size: 0.9rem;
+  font-style: italic;
+  color: #92400e;
+}
