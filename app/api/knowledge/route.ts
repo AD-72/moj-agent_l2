@@ -1,0 +1,250 @@
+import { z } from "zod";
+import {
+  DuplicateDocumentError,
+  importKnowledgeDocument,
+  KnowledgeImportError,
+  deleteDocument,
+  findDocumentIdsByTitle,
+  listDocuments,
+} from "@/lib/knowledge";
+import {
+  MAX_KNOWLEDGE_CONTENT_LENGTH,
+  MAX_KNOWLEDGE_TITLE_LENGTH,
+} from "@/lib/knowledge-chunking";
+import { isEmbeddingModelConfigured } from "@/lib/model";
+import { hasValidSession } from "@/lib/session";
+import { isSupabaseConfigured } from "@/lib/supabase";
+
+const importRequestSchema = z.strictObject({
+  title: z.string().trim().min(1).max(MAX_KNOWLEDGE_TITLE_LENGTH),
+  content: z.string().trim().min(1).max(MAX_KNOWLEDGE_CONTENT_LENGTH),
+  chunkingMode: z.enum(["paragraphs", "fixed"]).default("paragraphs"),
+  replaceExisting: z.boolean().default(false),
+});
+
+const deleteRequestSchema = z.strictObject({
+  id: z.number().int().positive(),
+});
+
+function unauthorizedResponse() {
+  return Response.json(
+    {
+      ok: false,
+      error: {
+        code: "unauthorized",
+        message: "Brak dostępu lub sesja wygasła. Zaloguj się ponownie.",
+      },
+    },
+    { status: 401 },
+  );
+}
+
+export async function GET() {
+  if (!(await hasValidSession())) return unauthorizedResponse();
+
+  if (!isSupabaseConfigured()) {
+    return Response.json(
+      {
+        ok: false,
+        error: {
+          code: "config",
+          message:
+            "Brak konfiguracji Supabase: ustaw SUPABASE_URL i SUPABASE_SECRET_KEY w .env.local.",
+        },
+      },
+      { status: 500 },
+    );
+  }
+
+  try {
+    const documents = await listDocuments();
+    return Response.json({ ok: true, documents });
+  } catch (error) {
+    console.error("Błąd odczytu bazy wiedzy (/api/knowledge):", error);
+    return Response.json(
+      {
+        ok: false,
+        error: { code: "db_error", message: "Nie udało się pobrać listy dokumentów z Supabase." },
+      },
+      { status: 500 },
+    );
+  }
+}
+
+export async function DELETE(req: Request) {
+  if (!(await hasValidSession())) return unauthorizedResponse();
+
+  if (!isSupabaseConfigured()) {
+    return Response.json(
+      {
+        ok: false,
+        error: {
+          code: "config",
+          message:
+            "Brak konfiguracji Supabase: ustaw SUPABASE_URL i SUPABASE_SECRET_KEY w .env.local.",
+        },
+      },
+      { status: 500 },
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return Response.json(
+      { ok: false, error: { code: "bad_request", message: "Nieprawidłowy JSON w żądaniu." } },
+      { status: 400 },
+    );
+  }
+
+  const parsed = deleteRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    return Response.json(
+      { ok: false, error: { code: "bad_request", message: "Podaj poprawne id dokumentu." } },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const deleted = await deleteDocument(parsed.data.id);
+    if (!deleted) {
+      return Response.json(
+        { ok: false, error: { code: "not_found", message: "Nie znaleziono dokumentu do usunięcia." } },
+        { status: 404 },
+      );
+    }
+    return Response.json({ ok: true, id: parsed.data.id });
+  } catch (error) {
+    console.error("Błąd usuwania dokumentu (/api/knowledge):", error);
+    return Response.json(
+      {
+        ok: false,
+        error: { code: "db_error", message: "Nie udało się usunąć dokumentu z bazy." },
+      },
+      { status: 500 },
+    );
+  }
+}
+
+export async function POST(req: Request) {
+  if (!(await hasValidSession())) return unauthorizedResponse();
+
+  if (!isSupabaseConfigured() || !isEmbeddingModelConfigured()) {
+    return Response.json(
+      {
+        ok: false,
+        error: {
+          code: "config",
+          message:
+            "Brak konfiguracji: sprawdź SUPABASE_URL, SUPABASE_SECRET_KEY, OPENROUTER_API_KEY oraz OPENROUTER_EMBEDDING_MODEL w .env.local i uruchom serwer ponownie.",
+        },
+      },
+      { status: 500 },
+    );
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await req.json();
+  } catch {
+    return Response.json(
+      { ok: false, error: { code: "bad_request", message: "Nieprawidłowy JSON w żądaniu." } },
+      { status: 400 },
+    );
+  }
+
+  const parsed = importRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return Response.json(
+      {
+        ok: false,
+        error: {
+          code: "bad_request",
+          message: `Uzupełnij tytuł (1–${MAX_KNOWLEDGE_TITLE_LENGTH} znaków) oraz treść (1–${MAX_KNOWLEDGE_CONTENT_LENGTH} znaków).`,
+        },
+      },
+      { status: 400 },
+    );
+  }
+
+  const { title, content, chunkingMode, replaceExisting } = parsed.data;
+
+  try {
+    const duplicateIds = await findDocumentIdsByTitle(title);
+    if (duplicateIds.length > 0 && !replaceExisting) {
+      return Response.json(
+        {
+          ok: false,
+          code: "duplicate_title",
+          error: {
+            message: `Dokument „${title}” już jest w bazie wiedzy. Potwierdź, aby zastąpić poprzednią wersję.`,
+          },
+        },
+        { status: 409 },
+      );
+    }
+  } catch (error) {
+    console.error("Błąd sprawdzania duplikatów (/api/knowledge):", error);
+    return Response.json(
+      {
+        ok: false,
+        error: { code: "db_error", message: "Nie udało się sprawdzić istniejących dokumentów w bazie." },
+      },
+      { status: 500 },
+    );
+  }
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (payload: Record<string, unknown>) => {
+        controller.enqueue(encoder.encode(`${JSON.stringify(payload)}\n`));
+      };
+
+      try {
+        const result = await importKnowledgeDocument({
+          title,
+          content,
+          chunkingMode,
+          replaceExisting,
+          onStage: (stage) => send({ type: "stage", stage }),
+        });
+        const documents = await listDocuments();
+        send({ type: "done", result, documents });
+      } catch (error) {
+        if (error instanceof KnowledgeImportError) {
+          send({
+            type: "error",
+            failedStage: error.stage,
+            message: error.message,
+            hint: error.hint,
+          });
+        } else if (error instanceof DuplicateDocumentError) {
+          send({
+            type: "error",
+            failedStage: "dzielenie",
+            message: error.message,
+            hint: "Potwierdź zastąpienie dokumentu lub zmień tytuł.",
+          });
+        } else {
+          send({
+            type: "error",
+            failedStage: "zapis",
+            message: error instanceof Error ? error.message : "Nie udało się zapisać dokumentu.",
+            hint: "Sprawdź logi terminala i połączenie z Supabase.",
+          });
+        }
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}

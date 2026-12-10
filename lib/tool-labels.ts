@@ -15,6 +15,7 @@ const KNOWN: Record<string, string> = {
   kalendarzFeriiIWakacji: "🎒 kalendarzFeriiIWakacji",
   wygenerujObraz: "🎨 wygenerujObraz",
   zapiszProfil: "👤 zapiszProfil",
+  searchKnowledge: "📚 baza wiedzy",
 };
 
 export type ToolStepItem = {
@@ -111,6 +112,14 @@ export function summarizePartialToolOutputs(
       lines.push(`${label}: wyniki dla „${rec.zapytanie}”`);
     } else if (name === "wycenaZajec" && rec.doZaplatyZl !== undefined) {
       lines.push(`${label}: łącznie ${rec.lacznaKwotaZl} zł, do zapłaty ${rec.doZaplatyZl} zł`);
+    } else if (name === "searchKnowledge") {
+      const fragmenty = Array.isArray(rec.fragmenty) ? rec.fragmenty : [];
+      if (fragmenty.length > 0) {
+        const titles = [...new Set(fragmenty.map((f) => String((f as { title?: unknown }).title ?? "")).filter(Boolean))];
+        lines.push(`${label}: znaleziono w ${titles.join(", ")}`);
+      } else {
+        lines.push(`${label}: brak pasujących fragmentów`);
+      }
     } else {
       lines.push(`${label}: pobrano dane`);
     }

@@ -11,6 +11,7 @@ import {
   resolveClientImageType,
   validateClientImageFile,
 } from "@/lib/image-validation";
+import { extractKnowledgeSources } from "@/lib/knowledge-chunking";
 import { buildGreetingText } from "@/lib/profile-shared";
 import { collectSources, formatRetrieved } from "@/lib/sources";
 import { extractToolSteps, summarizePartialToolOutputs } from "@/lib/tool-labels";
@@ -91,6 +92,7 @@ export default function Chat({
   const [generatedImages, setGeneratedImages] = useState<GeneratedImageItem[]>([]);
   const [generatingImage, setGeneratingImage] = useState(false);
   const [clientError, setClientError] = useState<string | null>(null);
+  const [expandedChunks, setExpandedChunks] = useState<Record<string, boolean>>({});
 
   const transport = useMemo(
     () =>
@@ -377,6 +379,7 @@ export default function Chat({
     setMessages([]);
     setGeneratedImages([]);
     setPendingImage(null);
+    setExpandedChunks({});
     if (typeof window !== "undefined") {
       window.history.replaceState(null, "", "/?c=new");
     }
@@ -415,6 +418,12 @@ export default function Chat({
         )}
         {messages.map((message, index) => {
           const sources = message.role === "assistant" ? collectSources(message.parts) : [];
+          const knowledgeSources =
+            message.role === "assistant"
+              ? extractKnowledgeSources(
+                  message.parts as ReadonlyArray<{ type: string; state?: string; output?: unknown }>,
+                )
+              : [];
           const retrieved = formatRetrieved(message.metadata?.retrievedAt);
           const toolSteps = message.role === "assistant" ? extractToolSteps(message.parts) : [];
           const hasAssistantText =
@@ -551,6 +560,44 @@ export default function Chat({
                 {repliedToImage && modelId && (
                   <div className={styles.modelRow}>
                     <small className={styles.modelTag}>model: {modelId}</small>
+                  </div>
+                )}
+                {knowledgeSources.length > 0 && (
+                  <div className={styles.kbSources}>
+                    <strong>Źródła z bazy wiedzy</strong>
+                    <ul className={styles.kbSourceList}>
+                      {knowledgeSources.map((chunk) => {
+                        const toggleKey = `${message.id}-${chunk.id}`;
+                        const isOpen = Boolean(expandedChunks[toggleKey]);
+                        return (
+                          <li key={toggleKey} className={styles.kbSourceItem}>
+                            <div className={styles.kbSourceHeader}>
+                              <span className={styles.kbSourceTitle}>📎 {chunk.title}</span>
+                              <span className={styles.kbSimilarity}>
+                                {chunk.similarityPercent}% podobieństwa
+                              </span>
+                              <button
+                                type="button"
+                                className={styles.kbToggleBtn}
+                                onClick={() =>
+                                  setExpandedChunks((prev) => ({
+                                    ...prev,
+                                    [toggleKey]: !prev[toggleKey],
+                                  }))
+                                }
+                              >
+                                {isOpen ? "Ukryj fragment" : "Pokaż fragment"}
+                              </button>
+                            </div>
+                            {isOpen && (
+                              <blockquote className={styles.chunkExcerpt}>
+                                {chunk.content}
+                              </blockquote>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
                   </div>
                 )}
                 {sources.length > 0 && (

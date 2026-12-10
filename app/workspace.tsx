@@ -49,6 +49,9 @@ export default function Workspace({
           </p>
         </div>
         <div className={styles.headerActions}>
+          <Link href="/upload" className={styles.secondary}>
+            Baza wiedzy
+          </Link>
           <Link href="/history" className={styles.secondary}>
             Historia
           </Link>

@@ -22,6 +22,7 @@ import { createDiagnosticsTool } from "@/lib/diagnostics-tool";
 import { swietaTool } from "@/lib/holidays-tool";
 import { createImageTool, generateBrandedImage } from "@/lib/image-tool";
 import { notatkiTool } from "@/lib/notes-tool";
+import { searchKnowledgeTool } from "@/lib/knowledge-tool";
 import { wycenaZajecTool } from "@/lib/pricing-tool";
 import { formatProfileForInstructions, getProfile } from "@/lib/profile";
 import { zapiszProfilTool } from "@/lib/profile-tool";
@@ -268,6 +269,7 @@ export async function POST(req: Request) {
       kalendarzFeriiIWakacji: kalendarzFeriiIWakacjiTool,
       wygenerujObraz: createImageTool(apiKey),
       zapiszProfil: zapiszProfilTool,
+      searchKnowledge: searchKnowledgeTool,
       webSearch: openrouter.tools.webSearch({ maxResults: 3, engine: "native" }),
     };
 
