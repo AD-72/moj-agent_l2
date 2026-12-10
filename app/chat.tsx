@@ -4,7 +4,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import type { ChatMessage } from "@/lib/chat-types";
+import { normalizeConversationId, type ChatMessage } from "@/lib/chat-types";
 import type { ImageToolOutput } from "@/lib/image-tool";
 import {
   MAX_IMAGE_PROMPT_LENGTH,
@@ -66,7 +66,7 @@ function stripToolImageDataUrls(outgoing: ChatMessage[]) {
 }
 
 interface ChatProps {
-  initialConversationId?: number | null;
+  initialConversationId?: string | null;
   initialMessages?: ChatMessage[];
   initialProfileName?: string | null;
   dbWarning?: string | null;
@@ -81,9 +81,9 @@ export default function Chat({
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textInputRef = useRef<HTMLInputElement>(null);
-  const conversationIdRef = useRef<number | null>(initialConversationId);
+  const conversationIdRef = useRef<string | null>(initialConversationId);
 
-  const [activeConversationId, setActiveConversationId] = useState<number | null>(
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(
     initialConversationId,
   );
   const [profileName, setProfileName] = useState<string | null>(initialProfileName);
@@ -126,13 +126,13 @@ export default function Chat({
   // Gdy model zapisze imię narzędziem zapiszProfil, aktualizujemy od razu lokalne powitanie.
   useEffect(() => {
     for (let i = messages.length - 1; i >= 0; i -= 1) {
-      const cid = messages[i]?.metadata?.conversationId;
-      if (typeof cid === "number" && cid > 0) {
+      const cid = normalizeConversationId(messages[i]?.metadata?.conversationId);
+      if (cid) {
         if (conversationIdRef.current !== cid) {
           conversationIdRef.current = cid;
           setActiveConversationId(cid);
           if (typeof window !== "undefined") {
-            window.history.replaceState(null, "", `/?c=${cid}`);
+            window.history.replaceState(null, "", `/?c=${encodeURIComponent(cid)}`);
           }
         }
         break;
@@ -303,7 +303,7 @@ export default function Chat({
         image?: { dataUrl?: string; mediaType?: string };
         modelId?: string;
         brandStyle?: string;
-        conversationId?: number | null;
+        conversationId?: string | number | null;
         error?: { message?: string };
       } | null;
 
@@ -314,13 +314,12 @@ export default function Chat({
         return;
       }
 
-      if (typeof body.conversationId === "number" && body.conversationId > 0) {
-        if (conversationIdRef.current !== body.conversationId) {
-          conversationIdRef.current = body.conversationId;
-          setActiveConversationId(body.conversationId);
-          if (typeof window !== "undefined") {
-            window.history.replaceState(null, "", `/?c=${body.conversationId}`);
-          }
+      const nextConversationId = normalizeConversationId(body.conversationId);
+      if (nextConversationId && conversationIdRef.current !== nextConversationId) {
+        conversationIdRef.current = nextConversationId;
+        setActiveConversationId(nextConversationId);
+        if (typeof window !== "undefined") {
+          window.history.replaceState(null, "", `/?c=${encodeURIComponent(nextConversationId)}`);
         }
       }
 
@@ -392,9 +391,7 @@ export default function Chat({
     <>
       <div className={styles.chatToolbar}>
         <span className={styles.chatStatusLabel}>
-          {activeConversationId !== null
-            ? `Rozmowa #${activeConversationId} · zapisana w bazie`
-            : "Nowa rozmowa"}
+          {activeConversationId !== null ? "Rozmowa zapisana w bazie" : "Nowa rozmowa"}
         </span>
         <button
           type="button"

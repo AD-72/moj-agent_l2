@@ -41,7 +41,7 @@ export default function HistoryClient({
 }: HistoryClientProps) {
   const router = useRouter();
   const [conversations, setConversations] = useState<ConversationSummary[]>(initialConversations);
-  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(initialError);
 
   async function handleDelete(item: ConversationSummary) {

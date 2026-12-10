@@ -2,28 +2,28 @@ import type { ChatMessage } from "@/lib/chat-types";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 
 export interface ConversationSummary {
-  id: number;
+  id: string;
   createdAt: string;
   title: string;
   messageCount: number;
 }
 
 export interface LoadedConversation {
-  id: number;
+  id: string;
   title: string;
   messages: ChatMessage[];
 }
 
 interface ConversationRow {
-  id: number;
+  id: string | number;
   created_at: string;
   title: string | null;
 }
 
 interface MessageRow {
-  id: number;
+  id: string | number;
   created_at: string;
-  conversation_id: number;
+  conversation_id: string | number;
   role: string | null;
   content: string | null;
 }
@@ -77,22 +77,22 @@ function dbRowToChatMessage(row: MessageRow): ChatMessage {
   };
 }
 
-export async function createConversation(initialTitle: string): Promise<number> {
+export async function createConversation(initialTitle: string): Promise<string> {
   const supabase = getSupabaseClient();
   const title = initialTitle.trim().slice(0, 120) || "Nowa rozmowa";
   const { data, error } = await supabase
     .from("conversations")
     .insert({ title })
     .select("id")
-    .single<{ id: number }>();
+    .single<{ id: string | number }>();
 
   if (error || !data) {
     throw new Error(`Nie udało się utworzyć rozmowy w bazie: ${error?.message ?? "brak danych"}`);
   }
-  return data.id;
+  return String(data.id);
 }
 
-export async function updateConversationTitle(conversationId: number, title: string): Promise<void> {
+export async function updateConversationTitle(conversationId: string, title: string): Promise<void> {
   const cleaned = title.replace(/[\r\n"„”]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
   if (!cleaned) return;
 
@@ -107,14 +107,14 @@ export async function updateConversationTitle(conversationId: number, title: str
   }
 }
 
-export async function conversationExists(conversationId: number): Promise<boolean> {
+export async function conversationExists(conversationId: string): Promise<boolean> {
   if (!isSupabaseConfigured()) return false;
   const supabase = getSupabaseClient();
   const { data, error } = await supabase
     .from("conversations")
     .select("id")
     .eq("id", conversationId)
-    .maybeSingle<{ id: number }>();
+    .maybeSingle<{ id: string | number }>();
 
   if (error) {
     throw new Error(`Nie udało się sprawdzić rozmowy w bazie: ${error.message}`);
@@ -123,11 +123,11 @@ export async function conversationExists(conversationId: number): Promise<boolea
 }
 
 export async function saveTurnMessages(params: {
-  conversationId: number;
+  conversationId: string;
   userContent: string;
   assistantContent: string;
 }): Promise<void> {
-  const rows: Array<{ conversation_id: number; role: "user" | "assistant"; content: string }> = [];
+  const rows: Array<{ conversation_id: string; role: "user" | "assistant"; content: string }> = [];
   const userTrimmed = params.userContent.trim();
   const assistantTrimmed = params.assistantContent.trim();
 
@@ -155,7 +155,7 @@ export async function saveTurnMessages(params: {
   }
 }
 
-export async function loadConversation(conversationId: number): Promise<LoadedConversation | null> {
+export async function loadConversation(conversationId: string): Promise<LoadedConversation | null> {
   if (!isSupabaseConfigured()) return null;
   const supabase = getSupabaseClient();
 
@@ -182,7 +182,7 @@ export async function loadConversation(conversationId: number): Promise<LoadedCo
   }
 
   return {
-    id: conv.id,
+    id: String(conv.id),
     title: conv.title?.trim() || "Rozmowa bez tytułu",
     messages: ((msgRows ?? []) as MessageRow[]).map(dbRowToChatMessage),
   };
@@ -198,14 +198,14 @@ export async function loadLatestConversation(): Promise<LoadedConversation | nul
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(1)
-    .maybeSingle<{ id: number }>();
+    .maybeSingle<{ id: string | number }>();
 
   if (error) {
     throw new Error(`Nie udało się odczytać ostatniej rozmowy: ${error.message}`);
   }
   if (!data) return null;
 
-  return loadConversation(data.id);
+  return loadConversation(String(data.id));
 }
 
 export async function listConversations(): Promise<ConversationSummary[]> {
@@ -236,20 +236,24 @@ export async function listConversations(): Promise<ConversationSummary[]> {
     throw new Error(`Nie udało się policzyć wiadomości: ${msgError.message}`);
   }
 
-  const counts = new Map<number, number>();
-  for (const row of (msgRows ?? []) as Array<{ conversation_id: number }>) {
-    counts.set(row.conversation_id, (counts.get(row.conversation_id) ?? 0) + 1);
+  const counts = new Map<string, number>();
+  for (const row of (msgRows ?? []) as Array<{ conversation_id: string | number }>) {
+    const cid = String(row.conversation_id);
+    counts.set(cid, (counts.get(cid) ?? 0) + 1);
   }
 
-  return conversations.map((c) => ({
-    id: c.id,
-    createdAt: c.created_at,
-    title: c.title?.trim() || "Rozmowa bez tytułu",
-    messageCount: counts.get(c.id) ?? 0,
-  }));
+  return conversations.map((c) => {
+    const cid = String(c.id);
+    return {
+      id: cid,
+      createdAt: c.created_at,
+      title: c.title?.trim() || "Rozmowa bez tytułu",
+      messageCount: counts.get(cid) ?? 0,
+    };
+  });
 }
 
-export async function deleteConversation(conversationId: number): Promise<boolean> {
+export async function deleteConversation(conversationId: string): Promise<boolean> {
   const supabase = getSupabaseClient();
   const { data, error } = await supabase
     .from("conversations")

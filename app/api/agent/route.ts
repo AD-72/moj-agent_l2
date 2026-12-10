@@ -8,7 +8,11 @@ import {
 } from "@/lib/analysis";
 import { katalogKsiazekTool } from "@/lib/books-tool";
 import { kalkulatorTool } from "@/lib/calculator-tool";
-import type { AgentStopReason, ChatMessage } from "@/lib/chat-types";
+import {
+  normalizeConversationId,
+  type AgentStopReason,
+  type ChatMessage,
+} from "@/lib/chat-types";
 import {
   conversationExists,
   createConversation,
@@ -205,19 +209,16 @@ export async function POST(req: Request) {
     }
 
     const rawConversationId = (rawBody as { conversationId?: unknown }).conversationId;
-    let requestedConversationId: number | null = null;
+    let requestedConversationId: string | null = null;
     if (rawConversationId !== undefined && rawConversationId !== null) {
-      if (
-        typeof rawConversationId !== "number" ||
-        !Number.isInteger(rawConversationId) ||
-        rawConversationId <= 0
-      ) {
+      const normalized = normalizeConversationId(rawConversationId);
+      if (!normalized) {
         return new Response("Nieprawidłowy identyfikator rozmowy.", {
           status: 400,
           headers: { "Content-Type": "text/plain; charset=utf-8" },
         });
       }
-      requestedConversationId = rawConversationId;
+      requestedConversationId = normalized;
     }
 
     const typedMessages = messages as ChatMessage[];
@@ -228,7 +229,7 @@ export async function POST(req: Request) {
         )
       : "";
 
-    let activeConversationId: number | undefined;
+    let activeConversationId: string | undefined;
     let isNewConversation = false;
     if (isSupabaseConfigured()) {
       try {
@@ -418,7 +419,17 @@ export async function POST(req: Request) {
       );
     }
 
-    const requestedConversationId = parsed.data.conversationId ?? null;
+    let requestedConversationId: string | null = null;
+    if (parsed.data.conversationId !== undefined && parsed.data.conversationId !== null) {
+      const normalized = normalizeConversationId(parsed.data.conversationId);
+      if (!normalized) {
+        return Response.json(
+          { ok: false, error: { message: "Nieprawidłowy identyfikator rozmowy." } },
+          { status: 400 },
+        );
+      }
+      requestedConversationId = normalized;
+    }
     if (requestedConversationId !== null && isSupabaseConfigured()) {
       const exists = await conversationExists(requestedConversationId);
       if (!exists) {
@@ -437,7 +448,7 @@ export async function POST(req: Request) {
       return Response.json({ ok: false, error: { message: generated.blad } }, { status: generated.status });
     }
 
-    let activeConversationId: number | null = requestedConversationId;
+    let activeConversationId: string | null = requestedConversationId;
     if (isSupabaseConfigured()) {
       try {
         if (activeConversationId === null) {

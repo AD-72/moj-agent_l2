@@ -1,10 +1,11 @@
 import { z } from "zod";
+import { normalizeConversationId } from "@/lib/chat-types";
 import { deleteConversation, listConversations } from "@/lib/conversations";
 import { hasValidSession } from "@/lib/session";
 import { isSupabaseConfigured } from "@/lib/supabase";
 
 const deleteSchema = z.strictObject({
-  id: z.number().int().positive(),
+  id: z.union([z.string().min(1).max(64), z.number().int().positive()]),
 });
 
 function unauthorizedResponse() {
@@ -83,7 +84,8 @@ export async function DELETE(req: Request) {
   }
 
   const parsed = deleteSchema.safeParse(body);
-  if (!parsed.success) {
+  const normalizedId = parsed.success ? normalizeConversationId(parsed.data.id) : null;
+  if (!normalizedId) {
     return Response.json(
       { ok: false, error: { code: "bad_request", message: "Podaj poprawne id rozmowy." } },
       { status: 400 },
@@ -91,14 +93,14 @@ export async function DELETE(req: Request) {
   }
 
   try {
-    const deleted = await deleteConversation(parsed.data.id);
+    const deleted = await deleteConversation(normalizedId);
     if (!deleted) {
       return Response.json(
         { ok: false, error: { code: "not_found", message: "Nie znaleziono rozmowy do usunięcia." } },
         { status: 404 },
       );
     }
-    return Response.json({ ok: true, id: parsed.data.id });
+    return Response.json({ ok: true, id: normalizedId });
   } catch (error) {
     console.error("Błąd usuwania rozmowy (/api/conversations):", error);
     return Response.json(

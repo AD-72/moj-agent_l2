@@ -13,7 +13,7 @@ type Mode = "chat" | "analysis";
 
 interface WorkspaceProps {
   chatKey?: string;
-  initialConversationId?: number | null;
+  initialConversationId?: string | null;
   initialMessages?: ChatMessage[];
   initialProfileName?: string | null;
   dbWarning?: string | null;

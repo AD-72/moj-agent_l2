@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import type { ChatMessage } from "@/lib/chat-types";
+import { isValidConversationId, type ChatMessage } from "@/lib/chat-types";
 import { loadConversation, loadLatestConversation } from "@/lib/conversations";
 import { getProfile } from "@/lib/profile";
 import { hasValidSession, isAuthConfigured } from "@/lib/session";
@@ -31,7 +31,7 @@ async function Gate({ searchParams }: { searchParams: HomeSearchParams }) {
   const resolvedParams = await searchParams;
   const rawC = Array.isArray(resolvedParams.c) ? resolvedParams.c[0] : resolvedParams.c;
 
-  let initialConversationId: number | null = null;
+  let initialConversationId: string | null = null;
   let initialMessages: ChatMessage[] = [];
   let initialProfileName: string | null = null;
   let dbWarning: string | null = null;
@@ -48,9 +48,8 @@ async function Gate({ searchParams }: { searchParams: HomeSearchParams }) {
       if (rawC === "new") {
         initialConversationId = null;
         initialMessages = [];
-      } else if (rawC && /^\d+$/.test(rawC)) {
-        const requestedId = Number.parseInt(rawC, 10);
-        const loaded = requestedId > 0 ? await loadConversation(requestedId) : null;
+      } else if (isValidConversationId(rawC)) {
+        const loaded = await loadConversation(rawC.trim());
         if (loaded) {
           initialConversationId = loaded.id;
           initialMessages = loaded.messages;
