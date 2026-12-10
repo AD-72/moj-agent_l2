@@ -3,7 +3,7 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { useRouter } from "next/navigation";
-import { Fragment, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatMessage } from "@/lib/chat-types";
 import type { ImageToolOutput } from "@/lib/image-tool";
 import {
@@ -11,6 +11,7 @@ import {
   resolveClientImageType,
   validateClientImageFile,
 } from "@/lib/image-validation";
+import { buildGreetingText } from "@/lib/profile-shared";
 import { collectSources, formatRetrieved } from "@/lib/sources";
 import { extractToolSteps, summarizePartialToolOutputs } from "@/lib/tool-labels";
 import styles from "./page.module.css";
@@ -63,11 +64,28 @@ function stripToolImageDataUrls(outgoing: ChatMessage[]) {
   }));
 }
 
-export default function Chat() {
+interface ChatProps {
+  initialConversationId?: number | null;
+  initialMessages?: ChatMessage[];
+  initialProfileName?: string | null;
+  dbWarning?: string | null;
+}
+
+export default function Chat({
+  initialConversationId = null,
+  initialMessages = [],
+  initialProfileName = null,
+  dbWarning = null,
+}: ChatProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textInputRef = useRef<HTMLInputElement>(null);
+  const conversationIdRef = useRef<number | null>(initialConversationId);
 
+  const [activeConversationId, setActiveConversationId] = useState<number | null>(
+    initialConversationId,
+  );
+  const [profileName, setProfileName] = useState<string | null>(initialProfileName);
   const [input, setInput] = useState("");
   const [pendingImage, setPendingImage] = useState<PendingImage | null>(null);
   const [generatedImages, setGeneratedImages] = useState<GeneratedImageItem[]>([]);
@@ -83,6 +101,7 @@ export default function Chat() {
           body: {
             ...body,
             mode: "chat",
+            conversationId: conversationIdRef.current,
             messages: stripToolImageDataUrls(outgoing),
           },
         }),
@@ -93,12 +112,48 @@ export default function Chat() {
   // Wysyła historię rozmowy do wspólnego endpointu /api/agent (mode: "chat").
   const { messages, setMessages, sendMessage, stop, status, error, clearError } =
     useChat<ChatMessage>({
+      messages: initialMessages,
       transport,
       onError: (e) => {
         // Sesja wygasła: odśwież stronę, serwer pokaże ekran hasła.
         if ((e as { statusCode?: number }).statusCode === 401) router.refresh();
       },
     });
+
+  // Po pierwszej wiadomości serwer zwraca ID nowej rozmowy w metadata — zapisujemy je bez resetowania strumienia.
+  // Gdy model zapisze imię narzędziem zapiszProfil, aktualizujemy od razu lokalne powitanie.
+  useEffect(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const cid = messages[i]?.metadata?.conversationId;
+      if (typeof cid === "number" && cid > 0) {
+        if (conversationIdRef.current !== cid) {
+          conversationIdRef.current = cid;
+          setActiveConversationId(cid);
+          if (typeof window !== "undefined") {
+            window.history.replaceState(null, "", `/?c=${cid}`);
+          }
+        }
+        break;
+      }
+    }
+
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const msg = messages[i];
+      if (!msg || msg.role !== "assistant") continue;
+      for (const part of msg.parts) {
+        if (
+          part.type === "tool-zapiszProfil" &&
+          (part.state === "output-available" || part.state === ("result" as string))
+        ) {
+          const out = part.output as { ok?: boolean; profil?: { name?: string | null } } | undefined;
+          if (out?.ok && out.profil && typeof out.profil.name !== "undefined") {
+            setProfileName(out.profil.name ?? null);
+            return;
+          }
+        }
+      }
+    }
+  }, [messages]);
 
   async function handleStop() {
     await stop();
@@ -222,7 +277,11 @@ export default function Chat() {
       const res = await fetch("/api/agent", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "image", prompt }),
+        body: JSON.stringify({
+          mode: "image",
+          prompt,
+          conversationId: conversationIdRef.current,
+        }),
       });
 
       if (res.status === 401) {
@@ -242,6 +301,7 @@ export default function Chat() {
         image?: { dataUrl?: string; mediaType?: string };
         modelId?: string;
         brandStyle?: string;
+        conversationId?: number | null;
         error?: { message?: string };
       } | null;
 
@@ -250,6 +310,16 @@ export default function Chat() {
           body?.error?.message ?? `Nie udało się wygenerować obrazu (HTTP ${res.status}).`,
         );
         return;
+      }
+
+      if (typeof body.conversationId === "number" && body.conversationId > 0) {
+        if (conversationIdRef.current !== body.conversationId) {
+          conversationIdRef.current = body.conversationId;
+          setActiveConversationId(body.conversationId);
+          if (typeof window !== "undefined") {
+            window.history.replaceState(null, "", `/?c=${body.conversationId}`);
+          }
+        }
       }
 
       setGeneratedImages((prev) => [
@@ -298,16 +368,50 @@ export default function Chat() {
       ));
   }
 
+  function handleNewConversation() {
+    if (busy) return;
+    clearError();
+    setClientError(null);
+    conversationIdRef.current = null;
+    setActiveConversationId(null);
+    setMessages([]);
+    setGeneratedImages([]);
+    setPendingImage(null);
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", "/?c=new");
+    }
+    textInputRef.current?.focus();
+  }
+
   const combinedError = clientError ?? error?.message ?? null;
 
   return (
     <>
+      <div className={styles.chatToolbar}>
+        <span className={styles.chatStatusLabel}>
+          {activeConversationId !== null
+            ? `Rozmowa #${activeConversationId} · zapisana w bazie`
+            : "Nowa rozmowa"}
+        </span>
+        <button
+          type="button"
+          className={styles.secondary}
+          onClick={handleNewConversation}
+          disabled={busy || (messages.length === 0 && generatedImages.length === 0)}
+        >
+          Nowa rozmowa
+        </button>
+      </div>
+      {dbWarning && <p className={styles.warningBanner}>{dbWarning}</p>}
       <section className={styles.chat} aria-label="Rozmowa" aria-live="polite">
         {messages.length === 0 && generatedImages.length === 0 && !thinking && !generatingImage && (
-          <p className={styles.emptyState}>
-            Zadaj pytanie o zajęcia, ceny, ferie, pogodę, wyślij zdjęcie albo wygeneruj grafikę w
-            stylu Pracowni.
-          </p>
+          <div className={styles.greetingWrap}>
+            <div className={styles.assistant}>{buildGreetingText(profileName)}</div>
+            <p className={styles.emptyState}>
+              Zadaj pytanie o zajęcia, ceny, ferie, pogodę, wyślij zdjęcie albo wygeneruj grafikę w
+              stylu Pracowni.
+            </p>
+          </div>
         )}
         {messages.map((message, index) => {
           const sources = message.role === "assistant" ? collectSources(message.parts) : [];

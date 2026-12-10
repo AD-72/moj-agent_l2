@@ -14,6 +14,7 @@ const KNOWN: Record<string, string> = {
   wycenaZajec: "💼 wycenaZajec",
   kalendarzFeriiIWakacji: "🎒 kalendarzFeriiIWakacji",
   wygenerujObraz: "🎨 wygenerujObraz",
+  zapiszProfil: "👤 zapiszProfil",
 };
 
 export type ToolStepItem = {

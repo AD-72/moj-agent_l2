@@ -20,6 +20,7 @@ export const agentAnalyzeRequestSchema = z.strictObject({
 export const agentImageRequestSchema = z.strictObject({
   mode: z.literal("image"),
   prompt: z.string(),
+  conversationId: z.number().int().positive().nullable().optional(),
 });
 
 // Zwykły czat: przeglądarka przysyła historię rozmowy, więc nie może w niej podawać

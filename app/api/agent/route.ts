@@ -9,12 +9,22 @@ import {
 import { katalogKsiazekTool } from "@/lib/books-tool";
 import { kalkulatorTool } from "@/lib/calculator-tool";
 import type { AgentStopReason, ChatMessage } from "@/lib/chat-types";
+import {
+  conversationExists,
+  createConversation,
+  extractPersistableContent,
+  fallbackTitleFromText,
+  saveTurnMessages,
+  updateConversationTitle,
+} from "@/lib/conversations";
 import { walutyTool } from "@/lib/currency-tool";
 import { createDiagnosticsTool } from "@/lib/diagnostics-tool";
 import { swietaTool } from "@/lib/holidays-tool";
 import { createImageTool, generateBrandedImage } from "@/lib/image-tool";
 import { notatkiTool } from "@/lib/notes-tool";
 import { wycenaZajecTool } from "@/lib/pricing-tool";
+import { formatProfileForInstructions, getProfile } from "@/lib/profile";
+import { zapiszProfilTool } from "@/lib/profile-tool";
 import {
   agentAnalyzeRequestSchema,
   agentImageRequestSchema,
@@ -23,6 +33,7 @@ import {
 } from "@/lib/request-guard";
 import { kalendarzFeriiIWakacjiTool } from "@/lib/school-holidays-tool";
 import { hasValidSession } from "@/lib/session";
+import { isSupabaseConfigured } from "@/lib/supabase";
 import { ANALYSIS_INSTRUCTIONS, CHAT_INSTRUCTIONS } from "@/lib/system-prompt";
 import { czasTool } from "@/lib/time-tool";
 import { pogodaTool } from "@/lib/weather-tool";
@@ -38,6 +49,41 @@ function failJson(failure: AnalysisFailure) {
     { ok: false, error: { code: failure.code, message: failure.message } },
     { status: failure.status },
   );
+}
+
+// Po pierwszej odpowiedzi nadaje rozmowie krótki tytuł (3–5 słów) w stylu Pracowni z Oknem na Świat.
+async function generateConversationTitle(params: {
+  openrouter: ReturnType<typeof createOpenRouter>;
+  model: string;
+  userText: string;
+  assistantText: string;
+}): Promise<string | null> {
+  const userSnippet = params.userText.slice(0, 300);
+  const assistantSnippet = params.assistantText.slice(0, 300);
+  if (!userSnippet && !assistantSnippet) return null;
+
+  try {
+    const titleResult = await generateText({
+      model: params.openrouter(params.model),
+      instructions:
+        "Nadajesz krótkie tytuły rozmowom w biurze Pracowni z Oknem na Świat (korepetycje, egzaminy, konkursy i olimpiady). Napisz wyłącznie 3 do 5 słów po polsku, ciepło i rzeczowo, bez cudzysłowów, myślników na początku ani kropki na końcu.",
+      messages: [
+        {
+          role: "user",
+          content: `Wiadomość: ${userSnippet || "[obraz]"}\nOdpowiedź: ${assistantSnippet || "[obraz]"}`,
+        },
+      ],
+      abortSignal: AbortSignal.timeout(8_000),
+    });
+    const cleaned = titleResult.text
+      .replace(/[\r\n"„”]+/g, " ")
+      .replace(/[.!?]+$/, "")
+      .trim();
+    return cleaned.length > 0 ? cleaned.slice(0, 120) : null;
+  } catch (error) {
+    console.error("Nie udało się wygenerować tytułu rozmowy (/api/agent):", error);
+    return null;
+  }
 }
 
 // Wspólny endpoint agenta: mode "chat" (streaming + multi-tool) oraz mode "analyze" (JSON).
@@ -157,6 +203,58 @@ export async function POST(req: Request) {
       });
     }
 
+    const rawConversationId = (rawBody as { conversationId?: unknown }).conversationId;
+    let requestedConversationId: number | null = null;
+    if (rawConversationId !== undefined && rawConversationId !== null) {
+      if (
+        typeof rawConversationId !== "number" ||
+        !Number.isInteger(rawConversationId) ||
+        rawConversationId <= 0
+      ) {
+        return new Response("Nieprawidłowy identyfikator rozmowy.", {
+          status: 400,
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+        });
+      }
+      requestedConversationId = rawConversationId;
+    }
+
+    const typedMessages = messages as ChatMessage[];
+    const lastUserMessage = [...typedMessages].reverse().find((m) => m.role === "user");
+    const lastUserContent = lastUserMessage
+      ? extractPersistableContent(
+          lastUserMessage as unknown as { parts?: ReadonlyArray<Record<string, unknown>> },
+        )
+      : "";
+
+    let activeConversationId: number | undefined;
+    let isNewConversation = false;
+    if (isSupabaseConfigured()) {
+      try {
+        if (requestedConversationId !== null) {
+          const exists = await conversationExists(requestedConversationId);
+          if (!exists) {
+            return new Response("Wybrana rozmowa nie istnieje albo została usunięta.", {
+              status: 404,
+              headers: { "Content-Type": "text/plain; charset=utf-8" },
+            });
+          }
+          activeConversationId = requestedConversationId;
+        } else {
+          activeConversationId = await createConversation(
+            fallbackTitleFromText(lastUserContent || "Nowa rozmowa"),
+          );
+          isNewConversation = true;
+        }
+      } catch (dbError) {
+        console.error("Błąd inicjalizacji rozmowy w Supabase:", dbError);
+        return new Response("Nie udało się zapisać rozmowy w bazie danych.", {
+          status: 500,
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+        });
+      }
+    }
+
     const baseTools = {
       pogoda: pogodaTool,
       waluty: walutyTool,
@@ -169,6 +267,7 @@ export async function POST(req: Request) {
       wycenaZajec: wycenaZajecTool,
       kalendarzFeriiIWakacji: kalendarzFeriiIWakacjiTool,
       wygenerujObraz: createImageTool(apiKey),
+      zapiszProfil: zapiszProfilTool,
       webSearch: openrouter.tools.webSearch({ maxResults: 3, engine: "native" }),
     };
 
@@ -181,13 +280,25 @@ export async function POST(req: Request) {
       }),
     };
 
+    let userProfileBlock = "";
+    try {
+      const profile = await getProfile();
+      userProfileBlock = formatProfileForInstructions(profile);
+    } catch (profileError) {
+      console.error("Błąd odczytu profilu w /api/agent:", profileError);
+    }
+
+    const instructionsWithProfile = userProfileBlock
+      ? `${CHAT_INSTRUCTIONS}\n\n${userProfileBlock}`
+      : CHAT_INSTRUCTIONS;
+
     const startedAt = Date.now();
-    const modelMessages = await convertToModelMessages(messages as ChatMessage[], { tools });
+    const modelMessages = await convertToModelMessages(typedMessages, { tools });
 
     const result = streamText({
       model: openrouter(model),
       messages: modelMessages,
-      instructions: CHAT_INSTRUCTIONS,
+      instructions: instructionsWithProfile,
       tools,
       stopWhen: [
         isStepCount(MAX_CHAT_STEPS),
@@ -203,8 +314,14 @@ export async function POST(req: Request) {
     let hasText = false;
 
     return result.toUIMessageStreamResponse<ChatMessage>({
+      originalMessages: typedMessages,
       sendSources: true,
       messageMetadata: ({ part }) => {
+        if (part.type === "start") {
+          return activeConversationId !== undefined
+            ? { conversationId: activeConversationId }
+            : undefined;
+        }
         if (part.type === "text-delta" && part.text.length > 0) {
           hasText = true;
           return undefined;
@@ -216,7 +333,11 @@ export async function POST(req: Request) {
         if (part.type === "finish-step") {
           stepCount += 1;
           lastFinishReason = part.finishReason;
-          return part.response.modelId ? { modelId: part.response.modelId } : undefined;
+          if (!part.response.modelId && activeConversationId === undefined) return undefined;
+          return {
+            ...(activeConversationId !== undefined ? { conversationId: activeConversationId } : {}),
+            ...(part.response.modelId ? { modelId: part.response.modelId } : {}),
+          };
         }
         if (part.type === "finish") {
           const durationMs = Date.now() - startedAt;
@@ -227,6 +348,7 @@ export async function POST(req: Request) {
             stopReason = "step_limit";
           }
           return {
+            ...(activeConversationId !== undefined ? { conversationId: activeConversationId } : {}),
             retrievedAt: new Date().toISOString(),
             stepCount,
             toolCallCount,
@@ -236,6 +358,38 @@ export async function POST(req: Request) {
           };
         }
         return undefined;
+      },
+      onEnd: async ({ responseMessage }) => {
+        if (activeConversationId === undefined || !isSupabaseConfigured()) return;
+
+        const assistantContent = responseMessage
+          ? extractPersistableContent(
+              responseMessage as unknown as { parts?: ReadonlyArray<Record<string, unknown>> },
+            )
+          : "";
+
+        try {
+          await saveTurnMessages({
+            conversationId: activeConversationId,
+            userContent: lastUserContent,
+            assistantContent,
+          });
+        } catch (dbError) {
+          console.error("Błąd zapisu wiadomości w Supabase:", dbError);
+          return;
+        }
+
+        if (isNewConversation && assistantContent) {
+          const aiTitle = await generateConversationTitle({
+            openrouter,
+            model,
+            userText: lastUserContent,
+            assistantText: assistantContent,
+          });
+          if (aiTitle) {
+            await updateConversationTitle(activeConversationId, aiTitle);
+          }
+        }
       },
       onError: (error) => {
         console.error("Błąd agenta (/api/agent):", error);
@@ -254,11 +408,26 @@ export async function POST(req: Request) {
         {
           ok: false,
           error: {
-            message: 'Nieprawidłowe żądanie: dozwolone są wyłącznie pola mode ("image") i prompt.',
+            message:
+              'Nieprawidłowe żądanie: dozwolone są wyłącznie pola mode ("image"), prompt i opcjonalnie conversationId.',
           },
         },
         { status: 400 },
       );
+    }
+
+    const requestedConversationId = parsed.data.conversationId ?? null;
+    if (requestedConversationId !== null && isSupabaseConfigured()) {
+      const exists = await conversationExists(requestedConversationId);
+      if (!exists) {
+        return Response.json(
+          {
+            ok: false,
+            error: { message: "Wybrana rozmowa nie istnieje albo została usunięta." },
+          },
+          { status: 404 },
+        );
+      }
     }
 
     const generated = await generateBrandedImage({ apiKey, prompt: parsed.data.prompt });
@@ -266,11 +435,30 @@ export async function POST(req: Request) {
       return Response.json({ ok: false, error: { message: generated.blad } }, { status: generated.status });
     }
 
+    let activeConversationId: number | null = requestedConversationId;
+    if (isSupabaseConfigured()) {
+      try {
+        if (activeConversationId === null) {
+          activeConversationId = await createConversation(
+            fallbackTitleFromText(`Grafika: ${parsed.data.prompt}`),
+          );
+        }
+        await saveTurnMessages({
+          conversationId: activeConversationId,
+          userContent: parsed.data.prompt.trim(),
+          assistantContent: "[obraz]",
+        });
+      } catch (dbError) {
+        console.error("Błąd zapisu wygenerowanego obrazu w Supabase:", dbError);
+      }
+    }
+
     return Response.json({
       ok: true,
       image: { dataUrl: generated.dataUrl, mediaType: generated.mediaType },
       modelId: generated.modelId,
       brandStyle: generated.brandStyle,
+      conversationId: activeConversationId,
     });
   }
 

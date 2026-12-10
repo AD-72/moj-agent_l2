@@ -8,6 +8,8 @@ const REQUIRED_ENV_VARS = [
   "OPENROUTER_MODEL",
   "CHAT_PASSWORD",
   "SESSION_SECRET",
+  "SUPABASE_URL",
+  "SUPABASE_SECRET_KEY",
 ] as const;
 
 function formatRetrieved(date: Date): string {
