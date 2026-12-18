@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { cosineSimilarity, embed, embedMany } from "ai";
 import {
   type ChunkingMode,
@@ -6,7 +7,11 @@ import {
   splitKnowledgeText,
 } from "@/lib/knowledge-chunking";
 import { EMBEDDING_DIMENSIONS, getEmbeddingModel } from "@/lib/model";
-import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
+import { createServerSupabaseClient, isPublicSupabaseConfigured } from "@/lib/supabase/server";
+
+async function resolveClient(client?: SupabaseClient): Promise<SupabaseClient> {
+  return client ?? createServerSupabaseClient();
+}
 
 export type ImportStage = "dzielenie" | "embeddingi" | "zapis";
 
@@ -58,11 +63,11 @@ export function formatVectorForPg(embedding: ReadonlyArray<number>): string {
   return `[${embedding.join(",")}]`;
 }
 
-export async function listDocuments(): Promise<DocumentSummary[]> {
+export async function listDocuments(client?: SupabaseClient): Promise<DocumentSummary[]> {
   assertServerOnly();
-  if (!isSupabaseConfigured()) return [];
+  if (!client && !isPublicSupabaseConfigured()) return [];
 
-  const supabase = getSupabaseClient();
+  const supabase = await resolveClient(client);
   const { data: docRows, error: docError } = await supabase
     .from("documents")
     .select("id, title, created_at")
@@ -116,12 +121,15 @@ export async function listDocuments(): Promise<DocumentSummary[]> {
   }));
 }
 
-export async function findDocumentIdsByTitle(title: string): Promise<number[]> {
+export async function findDocumentIdsByTitle(
+  title: string,
+  client?: SupabaseClient,
+): Promise<number[]> {
   assertServerOnly();
   const normalizedTarget = title.trim().toLowerCase();
-  if (!normalizedTarget || !isSupabaseConfigured()) return [];
+  if (!normalizedTarget || (!client && !isPublicSupabaseConfigured())) return [];
 
-  const supabase = getSupabaseClient();
+  const supabase = await resolveClient(client);
   const { data, error } = await supabase.from("documents").select("id, title");
   if (error) {
     throw new Error(`Nie udało się sprawdzić duplikatów tytułów: ${error.message}`);
@@ -132,9 +140,12 @@ export async function findDocumentIdsByTitle(title: string): Promise<number[]> {
     .map((row) => row.id);
 }
 
-export async function deleteDocument(documentId: number): Promise<boolean> {
+export async function deleteDocument(
+  documentId: number,
+  client?: SupabaseClient,
+): Promise<boolean> {
   assertServerOnly();
-  const supabase = getSupabaseClient();
+  const supabase = await resolveClient(client);
   const { data, error } = await supabase
     .from("documents")
     .delete()
@@ -148,9 +159,9 @@ export async function deleteDocument(documentId: number): Promise<boolean> {
 }
 
 // Uzupełnia embeddingi dla ewentualnych starych fragmentów w tabeli chunks z pustym polem embedding.
-export async function backfillEmptyChunkEmbeddings(): Promise<number> {
+export async function backfillEmptyChunkEmbeddings(client?: SupabaseClient): Promise<number> {
   assertServerOnly();
-  const supabase = getSupabaseClient();
+  const supabase = await resolveClient(client);
 
   const { data: missingRows, error: fetchError } = await supabase
     .from("chunks")
@@ -190,13 +201,16 @@ export async function backfillEmptyChunkEmbeddings(): Promise<number> {
   return updatedCount;
 }
 
-export async function importKnowledgeDocument(params: {
-  title: string;
-  content: string;
-  chunkingMode: ChunkingMode;
-  replaceExisting: boolean;
-  onStage?: (stage: ImportStage) => void;
-}): Promise<{
+export async function importKnowledgeDocument(
+  params: {
+    title: string;
+    content: string;
+    chunkingMode: ChunkingMode;
+    replaceExisting: boolean;
+    onStage?: (stage: ImportStage) => void;
+  },
+  client?: SupabaseClient,
+): Promise<{
   documentId: number;
   title: string;
   chunkCount: number;
@@ -204,6 +218,7 @@ export async function importKnowledgeDocument(params: {
   backfilledCount: number;
 }> {
   assertServerOnly();
+  const supabase = await resolveClient(client);
   const cleanTitle = params.title.trim();
 
   // Etap 1: Dzielenie tekstu na fragmenty
@@ -217,7 +232,7 @@ export async function importKnowledgeDocument(params: {
     );
   }
 
-  const existingIds = await findDocumentIdsByTitle(cleanTitle);
+  const existingIds = await findDocumentIdsByTitle(cleanTitle, supabase);
   if (existingIds.length > 0 && !params.replaceExisting) {
     throw new DuplicateDocumentError(cleanTitle);
   }
@@ -249,9 +264,8 @@ export async function importKnowledgeDocument(params: {
     );
   }
 
-  // Etap 3: Zapis dokumentu i fragmentów do Supabase z wycofaniem (rollback) w razie błędu
+  // Etap 3: Zapis dokumentu i fragmentów do Supabase (RLS wpisuje user_id automatycznie)
   params.onStage?.("zapis");
-  const supabase = getSupabaseClient();
 
   const { data: insertedDoc, error: docError } = await supabase
     .from("documents")
@@ -263,7 +277,7 @@ export async function importKnowledgeDocument(params: {
     throw new KnowledgeImportError(
       "zapis",
       `Nie udało się zapisać dokumentu w bazie: ${docError?.message ?? "brak danych"}`,
-      "Sprawdź w Supabase, czy istnieją tabele documents i chunks oraz uprawnienia dla service_role.",
+      "Sprawdź w Supabase tabele documents i chunks oraz polityki RLS dla roli authenticated.",
     );
   }
 
@@ -281,7 +295,7 @@ export async function importKnowledgeDocument(params: {
     throw new KnowledgeImportError(
       "zapis",
       `Nie udało się zapisać fragmentów w tabeli chunks: ${chunksError.message}`,
-      "Sprawdź kolumnę embedding (vector(1536)) oraz uprawnienia grant all dla roli service_role w Supabase.",
+      "Sprawdź kolumnę embedding (vector(1536)) oraz polityki RLS dla roli authenticated w Supabase.",
     );
   }
 
@@ -297,7 +311,7 @@ export async function importKnowledgeDocument(params: {
 
   let backfilledCount = 0;
   try {
-    backfilledCount = await backfillEmptyChunkEmbeddings();
+    backfilledCount = await backfillEmptyChunkEmbeddings(supabase);
   } catch (backfillErr) {
     console.error("Nie udało się uzupełnić starszych pustych embeddingów:", backfillErr);
   }
@@ -340,14 +354,13 @@ function parsePgVector(raw: unknown): number[] | null {
   return null;
 }
 
-// Rezerwowe wyszukiwanie po stronie serwera (używane, gdy funkcja RPC match_chunks zwróci błąd
-// albo pustą listę mimo zapisanych fragmentów w bazie, np. przez filtr user_id w starszym SQL).
+// Rezerwowe wyszukiwanie w granicach RLS (używane, gdy funkcja RPC match_chunks zwróci błąd).
 async function searchChunksFallback(
   queryEmbedding: number[],
   matchCount: number,
+  client: SupabaseClient,
 ): Promise<MatchChunkRpcRow[]> {
-  const supabase = getSupabaseClient();
-  const { data: docs, error: docsError } = await supabase.from("documents").select("id, title");
+  const { data: docs, error: docsError } = await client.from("documents").select("id, title");
   if (docsError || !docs || docs.length === 0) return [];
 
   const titleById = new Map<number, string>();
@@ -355,7 +368,7 @@ async function searchChunksFallback(
     titleById.set(doc.id, doc.title);
   }
 
-  const { data: chunkRows, error: chunksError } = await supabase
+  const { data: chunkRows, error: chunksError } = await client
     .from("chunks")
     .select("id, document_id, content, embedding")
     .not("embedding", "is", null)
@@ -391,6 +404,7 @@ async function searchChunksFallback(
 export async function searchKnowledgeBase(
   query: string,
   matchCount = 5,
+  client?: SupabaseClient,
 ): Promise<{
   matches: KnowledgeSourceChunk[];
   filteredOutCount: number;
@@ -408,7 +422,7 @@ export async function searchKnowledgeBase(
     abortSignal: AbortSignal.timeout(15_000),
   });
 
-  const supabase = getSupabaseClient();
+  const supabase = await resolveClient(client);
   const { data, error } = await supabase.rpc("match_chunks", {
     query_embedding: formatVectorForPg(embedding),
     match_count: matchCount,
@@ -416,11 +430,10 @@ export async function searchKnowledgeBase(
 
   let rawRows = (data ?? []) as MatchChunkRpcRow[];
   if (error) {
-    console.warn("Błąd RPC match_chunks — używam wyszukiwania rezerwowego:", error.message);
-    rawRows = await searchChunksFallback(embedding, matchCount);
+    console.warn("Błąd RPC match_chunks — używam wyszukiwania rezerwowego RLS:", error.message);
+    rawRows = await searchChunksFallback(embedding, matchCount, supabase);
   } else if (rawRows.length === 0) {
-    // Jeśli match_chunks zwrócił pusto (np. stary filtr auth.uid() / user_id), sprawdzamy bezpośrednio tabelę chunks.
-    rawRows = await searchChunksFallback(embedding, matchCount);
+    rawRows = await searchChunksFallback(embedding, matchCount, supabase);
   }
   const matches: KnowledgeSourceChunk[] = [];
   let filteredOutCount = 0;

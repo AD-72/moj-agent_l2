@@ -1,8 +1,7 @@
 import { z } from "zod";
 import { normalizeConversationId } from "@/lib/chat-types";
 import { deleteConversation, listConversations } from "@/lib/conversations";
-import { hasValidSession } from "@/lib/session";
-import { isSupabaseConfigured } from "@/lib/supabase";
+import { getAuthenticatedSupabaseContext, isPublicSupabaseConfigured } from "@/lib/supabase/server";
 
 const deleteSchema = z.strictObject({
   id: z.union([z.string().min(1).max(64), z.number().int().positive()]),
@@ -22,16 +21,17 @@ function unauthorizedResponse() {
 }
 
 export async function GET() {
-  if (!(await hasValidSession())) return unauthorizedResponse();
+  const auth = await getAuthenticatedSupabaseContext();
+  if (!auth) return unauthorizedResponse();
 
-  if (!isSupabaseConfigured()) {
+  if (!isPublicSupabaseConfigured()) {
     return Response.json(
       {
         ok: false,
         error: {
           code: "config",
           message:
-            "Brak konfiguracji Supabase: ustaw SUPABASE_URL i SUPABASE_SECRET_KEY w .env.local i uruchom serwer ponownie.",
+            "Brak konfiguracji Supabase: ustaw NEXT_PUBLIC_SUPABASE_URL i NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY w .env.local i uruchom serwer ponownie.",
         },
       },
       { status: 500 },
@@ -39,7 +39,7 @@ export async function GET() {
   }
 
   try {
-    const conversations = await listConversations();
+    const conversations = await listConversations(auth.supabase);
     return Response.json({ ok: true, conversations });
   } catch (error) {
     console.error("Błąd odczytu historii rozmów (/api/conversations):", error);
@@ -57,16 +57,17 @@ export async function GET() {
 }
 
 export async function DELETE(req: Request) {
-  if (!(await hasValidSession())) return unauthorizedResponse();
+  const auth = await getAuthenticatedSupabaseContext();
+  if (!auth) return unauthorizedResponse();
 
-  if (!isSupabaseConfigured()) {
+  if (!isPublicSupabaseConfigured()) {
     return Response.json(
       {
         ok: false,
         error: {
           code: "config",
           message:
-            "Brak konfiguracji Supabase: ustaw SUPABASE_URL i SUPABASE_SECRET_KEY w .env.local i uruchom serwer ponownie.",
+            "Brak konfiguracji Supabase: ustaw NEXT_PUBLIC_SUPABASE_URL i NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY w .env.local i uruchom serwer ponownie.",
         },
       },
       { status: 500 },
@@ -93,7 +94,7 @@ export async function DELETE(req: Request) {
   }
 
   try {
-    const deleted = await deleteConversation(normalizedId);
+    const deleted = await deleteConversation(normalizedId, auth.supabase);
     if (!deleted) {
       return Response.json(
         { ok: false, error: { code: "not_found", message: "Nie znaleziono rozmowy do usunięcia." } },

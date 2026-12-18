@@ -2,7 +2,6 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { normalizeConversationId, type ChatMessage } from "@/lib/chat-types";
 import type { ImageToolOutput } from "@/lib/image-tool";
@@ -33,15 +32,6 @@ type GeneratedImageItem = {
   brandStyle?: string;
 };
 
-const REACT_SCENARIO_PROMPT =
-  "Sprawdź termin ferii zimowych 2026 w województwie mazowieckim, następnie sprawdź czy w tym miesiącu wypadają w Polsce święta ustawowe, potem wyceń pakiet 5 zajęć egzaminacyjnych po 90 minut i na końcu zapisz w notatkach biura gotowy szkic oferty z terminem, statusem świąt i ceną.";
-
-const IMAGE_SUGGESTIONS = [
-  "Minimalistyczny plakat na korepetycje z matematyki i informatyki, styl zeszytu, ciepłe kolory",
-  "Nowoczesna grafika zapraszająca na kurs przygotowujący do egzaminu ósmoklasisty i matury",
-  "Ilustracja na post o olimpiadzie informatycznej: otwarte okno z kodem i geometrią, styl flat",
-] as const;
-
 function extensionForMediaType(mediaType: string): string {
   if (mediaType === "image/jpeg") return "jpg";
   if (mediaType === "image/webp") return "webp";
@@ -69,24 +59,36 @@ interface ChatProps {
   initialConversationId?: string | null;
   initialMessages?: ChatMessage[];
   initialProfileName?: string | null;
+  initialHasProfile?: boolean;
   dbWarning?: string | null;
+  resetCounter?: number;
+  draftPrompt?: { id: number; text: string } | null;
+  onStatusMetaChange?: (meta: { busy: boolean; hasContent: boolean }) => void;
 }
 
 export default function Chat({
   initialConversationId = null,
   initialMessages = [],
   initialProfileName = null,
+  initialHasProfile = false,
   dbWarning = null,
+  resetCounter = 0,
+  draftPrompt = null,
+  onStatusMetaChange,
 }: ChatProps) {
-  const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textInputRef = useRef<HTMLInputElement>(null);
   const conversationIdRef = useRef<string | null>(initialConversationId);
+  const lastResetRef = useRef(resetCounter);
+  const lastDraftIdRef = useRef<number | null>(null);
 
   const [activeConversationId, setActiveConversationId] = useState<string | null>(
     initialConversationId,
   );
   const [profileName, setProfileName] = useState<string | null>(initialProfileName);
+  const [hasProfile, setHasProfile] = useState<boolean>(
+    initialHasProfile || Boolean(initialProfileName),
+  );
   const [input, setInput] = useState("");
   const [pendingImage, setPendingImage] = useState<PendingImage | null>(null);
   const [generatedImages, setGeneratedImages] = useState<GeneratedImageItem[]>([]);
@@ -117,8 +119,10 @@ export default function Chat({
       messages: initialMessages,
       transport,
       onError: (e) => {
-        // Sesja wygasła: odśwież stronę, serwer pokaże ekran hasła.
-        if ((e as { statusCode?: number }).statusCode === 401) router.refresh();
+        // Sesja wygasła: przejdź na stronę logowania.
+        if ((e as { statusCode?: number }).statusCode === 401) {
+          window.location.replace("/login");
+        }
       },
     });
 
@@ -147,9 +151,19 @@ export default function Chat({
           part.type === "tool-zapiszProfil" &&
           (part.state === "output-available" || part.state === ("result" as string))
         ) {
-          const out = part.output as { ok?: boolean; profil?: { name?: string | null } } | undefined;
-          if (out?.ok && out.profil && typeof out.profil.name !== "undefined") {
-            setProfileName(out.profil.name ?? null);
+          const out = part.output as
+            | { ok?: boolean; profil?: { name?: string | null; preferences?: Record<string, string> } }
+            | undefined;
+          if (out?.ok && out.profil) {
+            if (typeof out.profil.name !== "undefined") {
+              setProfileName(out.profil.name ?? null);
+            }
+            const hasPrefs =
+              Boolean(out.profil.name?.trim()) ||
+              Object.keys(out.profil.preferences ?? {}).length > 0;
+            if (hasPrefs) {
+              setHasProfile(true);
+            }
             return;
           }
         }
@@ -287,7 +301,7 @@ export default function Chat({
       });
 
       if (res.status === 401) {
-        router.refresh();
+        window.location.replace("/login");
         return;
       }
 
@@ -385,28 +399,45 @@ export default function Chat({
     textInputRef.current?.focus();
   }
 
+  useEffect(() => {
+    onStatusMetaChange?.({
+      busy,
+      hasContent: messages.length > 0 || generatedImages.length > 0,
+    });
+  }, [busy, messages.length, generatedImages.length, onStatusMetaChange]);
+
+  useEffect(() => {
+    if (resetCounter > 0 && resetCounter !== lastResetRef.current) {
+      lastResetRef.current = resetCounter;
+      handleNewConversation();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetCounter]);
+
+  useEffect(() => {
+    if (draftPrompt && draftPrompt.id !== lastDraftIdRef.current) {
+      lastDraftIdRef.current = draftPrompt.id;
+      setClientError(null);
+      setInput(draftPrompt.text);
+      textInputRef.current?.focus();
+    }
+  }, [draftPrompt]);
+
   const combinedError = clientError ?? error?.message ?? null;
 
   return (
     <>
-      <div className={styles.chatToolbar}>
-        <span className={styles.chatStatusLabel}>
-          {activeConversationId !== null ? "Rozmowa zapisana w bazie" : "Nowa rozmowa"}
+      <div className={styles.chatTopBar}>
+        <h2 className={styles.topBarTitle}>Czat z agentem</h2>
+        <span className={styles.statusPill}>
+          {activeConversationId !== null ? "Zapisana w bazie" : "Nowa rozmowa"}
         </span>
-        <button
-          type="button"
-          className={styles.secondary}
-          onClick={handleNewConversation}
-          disabled={busy || (messages.length === 0 && generatedImages.length === 0)}
-        >
-          Nowa rozmowa
-        </button>
       </div>
       {dbWarning && <p className={styles.warningBanner}>{dbWarning}</p>}
       <section className={styles.chat} aria-label="Rozmowa" aria-live="polite">
         {messages.length === 0 && generatedImages.length === 0 && !thinking && !generatingImage && (
           <div className={styles.greetingWrap}>
-            <div className={styles.assistant}>{buildGreetingText(profileName)}</div>
+            <div className={styles.assistant}>{buildGreetingText(profileName, hasProfile)}</div>
             <p className={styles.emptyState}>
               Zadaj pytanie o zajęcia, ceny, ferie, pogodę, wyślij zdjęcie albo wygeneruj grafikę w
               stylu Pracowni.
@@ -728,37 +759,6 @@ export default function Chat({
             </button>
           </div>
         </form>
-
-        <div className={styles.suggestions} aria-label="Scenariusz i podpowiedzi">
-          <button
-            type="button"
-            className={styles.suggestionBtn}
-            disabled={busy}
-            onClick={() => {
-              setClientError(null);
-              setInput(REACT_SCENARIO_PROMPT);
-              textInputRef.current?.focus();
-            }}
-          >
-            🧭 Scenariusz: Oferta kursu feryjnego (4 kroki)
-          </button>
-          <span className={styles.suggestionsLabel}>Podpowiedzi obrazu:</span>
-          {IMAGE_SUGGESTIONS.map((suggestion) => (
-            <button
-              key={suggestion}
-              type="button"
-              className={styles.suggestionBtn}
-              disabled={busy}
-              onClick={() => {
-                setClientError(null);
-                setInput(suggestion);
-                textInputRef.current?.focus();
-              }}
-            >
-              {suggestion}
-            </button>
-          ))}
-        </div>
       </div>
     </>
   );

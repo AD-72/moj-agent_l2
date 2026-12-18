@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
@@ -8,10 +7,13 @@ import {
   PRACOWNIA_PREFERENCE_DEFS,
   type UserProfile,
 } from "@/lib/profile-shared";
+import type { UserDisplayInfo } from "@/lib/user-display";
+import AppShell from "../app-shell";
 import styles from "../page.module.css";
-import ThemeToggle from "../theme-toggle";
 
 interface ProfileClientProps {
+  userEmail?: string | null;
+  userDisplay?: UserDisplayInfo | null;
   initialProfile: UserProfile;
   initialError: string | null;
 }
@@ -38,7 +40,12 @@ function extractCustomRows(preferences: Record<string, string>): CustomFactRow[]
     }));
 }
 
-export default function ProfileClient({ initialProfile, initialError }: ProfileClientProps) {
+export default function ProfileClient({
+  userEmail = null,
+  userDisplay = null,
+  initialProfile,
+  initialError,
+}: ProfileClientProps) {
   const router = useRouter();
 
   const [name, setName] = useState(initialProfile.name ?? "");
@@ -114,7 +121,7 @@ export default function ProfileClient({ initialProfile, initialError }: ProfileC
       });
 
       if (res.status === 401) {
-        router.refresh();
+        window.location.replace("/login?next=%2Fprofile");
         return;
       }
 
@@ -209,7 +216,7 @@ export default function ProfileClient({ initialProfile, initialError }: ProfileC
     try {
       const res = await fetch("/api/profile", { method: "DELETE" });
       if (res.status === 401) {
-        router.refresh();
+        window.location.replace("/login?next=%2Fprofile");
         return;
       }
       const data = (await res.json().catch(() => null)) as {
@@ -234,24 +241,16 @@ export default function ProfileClient({ initialProfile, initialError }: ProfileC
   }
 
   return (
-    <div className={styles.profileWrap}>
-      <header className={styles.header}>
-        <div className={styles.brand}>
-          <h1 className={styles.title}>Profil użytkownika</h1>
-          <p className={styles.subtitle}>
-            Pracownia z Oknem na Świat · imię i zapamiętane preferencje
-          </p>
-        </div>
-        <div className={styles.headerActions}>
-          <Link href="/" className={styles.secondary}>
-            Wróć do czatu
-          </Link>
-          <Link href="/history" className={styles.secondary}>
-            Historia
-          </Link>
-          <ThemeToggle />
-        </div>
-      </header>
+    <AppShell userEmail={userEmail} userDisplay={userDisplay}>
+      <div className={styles.profileWrap}>
+        <header className={styles.pageHeader}>
+          <div className={styles.brand}>
+            <h1 className={styles.title}>Profil użytkownika</h1>
+            <p className={styles.subtitle}>
+              Pracownia z Oknem na Świat · imię i zapamiętane preferencje
+            </p>
+          </div>
+        </header>
 
       {error && <p className={styles.error}>{error}</p>}
       {statusMessage && <p className={styles.successBanner}>{statusMessage}</p>}
@@ -493,6 +492,7 @@ export default function ProfileClient({ initialProfile, initialError }: ProfileC
           </button>
         </div>
       </form>
-    </div>
+      </div>
+    </AppShell>
   );
 }

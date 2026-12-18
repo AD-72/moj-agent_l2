@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import styles from "./page.module.css";
 
@@ -19,7 +18,6 @@ const CATEGORY_LABELS: Record<Result["category"], string> = {
 };
 
 export default function Analyzer() {
-  const router = useRouter();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
@@ -50,7 +48,7 @@ export default function Analyzer() {
       const body = data as { ok?: boolean; result?: Result; error?: { message?: string } } | null;
 
       if (res.status === 401) {
-        router.refresh(); // sesja wygasła: serwer pokaże ekran hasła
+        window.location.replace("/login?next=%2F%3Ftab%3Danalysis");
         return;
       }
       if (!res.ok || !body?.ok || !body.result) {

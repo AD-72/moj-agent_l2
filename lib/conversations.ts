@@ -1,5 +1,10 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ChatMessage } from "@/lib/chat-types";
-import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
+import { createServerSupabaseClient, isPublicSupabaseConfigured } from "@/lib/supabase/server";
+
+async function resolveClient(client?: SupabaseClient): Promise<SupabaseClient> {
+  return client ?? createServerSupabaseClient();
+}
 
 export interface ConversationSummary {
   id: string;
@@ -77,8 +82,11 @@ function dbRowToChatMessage(row: MessageRow): ChatMessage {
   };
 }
 
-export async function createConversation(initialTitle: string): Promise<string> {
-  const supabase = getSupabaseClient();
+export async function createConversation(
+  initialTitle: string,
+  client?: SupabaseClient,
+): Promise<string> {
+  const supabase = await resolveClient(client);
   const title = initialTitle.trim().slice(0, 120) || "Nowa rozmowa";
   const { data, error } = await supabase
     .from("conversations")
@@ -92,11 +100,15 @@ export async function createConversation(initialTitle: string): Promise<string> 
   return String(data.id);
 }
 
-export async function updateConversationTitle(conversationId: string, title: string): Promise<void> {
+export async function updateConversationTitle(
+  conversationId: string,
+  title: string,
+  client?: SupabaseClient,
+): Promise<void> {
   const cleaned = title.replace(/[\r\n"„”]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
   if (!cleaned) return;
 
-  const supabase = getSupabaseClient();
+  const supabase = await resolveClient(client);
   const { error } = await supabase
     .from("conversations")
     .update({ title: cleaned })
@@ -107,9 +119,12 @@ export async function updateConversationTitle(conversationId: string, title: str
   }
 }
 
-export async function conversationExists(conversationId: string): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false;
-  const supabase = getSupabaseClient();
+export async function conversationExists(
+  conversationId: string,
+  client?: SupabaseClient,
+): Promise<boolean> {
+  if (!client && !isPublicSupabaseConfigured()) return false;
+  const supabase = await resolveClient(client);
   const { data, error } = await supabase
     .from("conversations")
     .select("id")
@@ -122,11 +137,14 @@ export async function conversationExists(conversationId: string): Promise<boolea
   return Boolean(data);
 }
 
-export async function saveTurnMessages(params: {
-  conversationId: string;
-  userContent: string;
-  assistantContent: string;
-}): Promise<void> {
+export async function saveTurnMessages(
+  params: {
+    conversationId: string;
+    userContent: string;
+    assistantContent: string;
+  },
+  client?: SupabaseClient,
+): Promise<void> {
   const rows: Array<{ conversation_id: string; role: "user" | "assistant"; content: string }> = [];
   const userTrimmed = params.userContent.trim();
   const assistantTrimmed = params.assistantContent.trim();
@@ -148,16 +166,19 @@ export async function saveTurnMessages(params: {
 
   if (rows.length === 0) return;
 
-  const supabase = getSupabaseClient();
+  const supabase = await resolveClient(client);
   const { error } = await supabase.from("messages").insert(rows);
   if (error) {
     throw new Error(`Nie udało się zapisać wiadomości w bazie: ${error.message}`);
   }
 }
 
-export async function loadConversation(conversationId: string): Promise<LoadedConversation | null> {
-  if (!isSupabaseConfigured()) return null;
-  const supabase = getSupabaseClient();
+export async function loadConversation(
+  conversationId: string,
+  client?: SupabaseClient,
+): Promise<LoadedConversation | null> {
+  if (!client && !isPublicSupabaseConfigured()) return null;
+  const supabase = await resolveClient(client);
 
   const { data: conv, error: convError } = await supabase
     .from("conversations")
@@ -188,9 +209,11 @@ export async function loadConversation(conversationId: string): Promise<LoadedCo
   };
 }
 
-export async function loadLatestConversation(): Promise<LoadedConversation | null> {
-  if (!isSupabaseConfigured()) return null;
-  const supabase = getSupabaseClient();
+export async function loadLatestConversation(
+  client?: SupabaseClient,
+): Promise<LoadedConversation | null> {
+  if (!client && !isPublicSupabaseConfigured()) return null;
+  const supabase = await resolveClient(client);
 
   const { data, error } = await supabase
     .from("conversations")
@@ -205,12 +228,12 @@ export async function loadLatestConversation(): Promise<LoadedConversation | nul
   }
   if (!data) return null;
 
-  return loadConversation(String(data.id));
+  return loadConversation(String(data.id), supabase);
 }
 
-export async function listConversations(): Promise<ConversationSummary[]> {
-  if (!isSupabaseConfigured()) return [];
-  const supabase = getSupabaseClient();
+export async function listConversations(client?: SupabaseClient): Promise<ConversationSummary[]> {
+  if (!client && !isPublicSupabaseConfigured()) return [];
+  const supabase = await resolveClient(client);
 
   const { data: convRows, error: convError } = await supabase
     .from("conversations")
@@ -253,8 +276,11 @@ export async function listConversations(): Promise<ConversationSummary[]> {
   });
 }
 
-export async function deleteConversation(conversationId: string): Promise<boolean> {
-  const supabase = getSupabaseClient();
+export async function deleteConversation(
+  conversationId: string,
+  client?: SupabaseClient,
+): Promise<boolean> {
+  const supabase = await resolveClient(client);
   const { data, error } = await supabase
     .from("conversations")
     .delete()

@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ConversationSummary } from "@/lib/conversations";
+import type { UserDisplayInfo } from "@/lib/user-display";
+import AppShell from "../app-shell";
 import styles from "../page.module.css";
-import ThemeToggle from "../theme-toggle";
 
 interface HistoryClientProps {
+  userEmail?: string | null;
+  userDisplay?: UserDisplayInfo | null;
   initialConversations: ConversationSummary[];
   initialError: string | null;
 }
@@ -36,10 +38,11 @@ function formatMessageCount(count: number): string {
 }
 
 export default function HistoryClient({
+  userEmail = null,
+  userDisplay = null,
   initialConversations,
   initialError,
 }: HistoryClientProps) {
-  const router = useRouter();
   const [conversations, setConversations] = useState<ConversationSummary[]>(initialConversations);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(initialError);
@@ -61,7 +64,7 @@ export default function HistoryClient({
       });
 
       if (res.status === 401) {
-        router.refresh();
+        window.location.replace("/login?next=%2Fhistory");
         return;
       }
 
@@ -84,22 +87,17 @@ export default function HistoryClient({
   }
 
   return (
-    <div className={styles.historyWrap}>
-      <header className={styles.header}>
-        <div className={styles.brand}>
-          <h1 className={styles.title}>Historia rozmów</h1>
-          <p className={styles.subtitle}>Pracownia z Oknem na Świat · zapisane rozmowy</p>
-        </div>
-        <div className={styles.headerActions}>
+    <AppShell userEmail={userEmail} userDisplay={userDisplay}>
+      <div className={styles.historyWrap}>
+        <header className={styles.pageHeader}>
+          <div className={styles.brand}>
+            <h1 className={styles.title}>Historia rozmów</h1>
+            <p className={styles.subtitle}>Pracownia z Oknem na Świat · zapisane rozmowy</p>
+          </div>
           <Link href="/?c=new" className={styles.button}>
-            Nowa rozmowa
+            + Nowa rozmowa
           </Link>
-          <Link href="/" className={styles.secondary}>
-            Wróć do czatu
-          </Link>
-          <ThemeToggle />
-        </div>
-      </header>
+        </header>
 
       {error && <p className={styles.error}>{error}</p>}
 
@@ -145,6 +143,7 @@ export default function HistoryClient({
           })}
         </ul>
       )}
-    </div>
+      </div>
+    </AppShell>
   );
 }

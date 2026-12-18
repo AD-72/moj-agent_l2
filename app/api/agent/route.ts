@@ -1,4 +1,6 @@
 import { convertToModelMessages, generateText, isStepCount, Output, streamText } from "ai";
+
+export const maxDuration = 60;
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import {
   analysisSchema,
@@ -26,10 +28,10 @@ import { createDiagnosticsTool } from "@/lib/diagnostics-tool";
 import { swietaTool } from "@/lib/holidays-tool";
 import { createImageTool, generateBrandedImage } from "@/lib/image-tool";
 import { notatkiTool } from "@/lib/notes-tool";
-import { searchKnowledgeTool } from "@/lib/knowledge-tool";
+import { createSearchKnowledgeTool } from "@/lib/knowledge-tool";
 import { wycenaZajecTool } from "@/lib/pricing-tool";
 import { formatProfileForInstructions, getProfile } from "@/lib/profile";
-import { zapiszProfilTool } from "@/lib/profile-tool";
+import { createZapiszProfilTool } from "@/lib/profile-tool";
 import {
   agentAnalyzeRequestSchema,
   agentImageRequestSchema,
@@ -37,8 +39,7 @@ import {
   MAX_MESSAGE_LENGTH,
 } from "@/lib/request-guard";
 import { kalendarzFeriiIWakacjiTool } from "@/lib/school-holidays-tool";
-import { hasValidSession } from "@/lib/session";
-import { isSupabaseConfigured } from "@/lib/supabase";
+import { getAuthenticatedSupabaseContext, isPublicSupabaseConfigured } from "@/lib/supabase/server";
 import { ANALYSIS_INSTRUCTIONS, CHAT_INSTRUCTIONS } from "@/lib/system-prompt";
 import { czasTool } from "@/lib/time-tool";
 import { pogodaTool } from "@/lib/weather-tool";
@@ -94,8 +95,9 @@ async function generateConversationTitle(params: {
 // Wspólny endpoint agenta: mode "chat" (streaming + multi-tool) oraz mode "analyze" (JSON).
 // Ten plik działa wyłącznie po stronie serwera — klucz OpenRouter nigdy nie trafia do przeglądarki.
 export async function POST(req: Request) {
-  // Sesja jest sprawdzana PRZED jakimkolwiek wywołaniem OpenRouter.
-  if (!(await hasValidSession())) {
+  // Sesja i klient RLS są tworzone raz na początku żądania (zanim dotkniemy bazy lub OpenRouter).
+  const auth = await getAuthenticatedSupabaseContext();
+  if (!auth) {
     return Response.json(
       {
         ok: false,
@@ -107,6 +109,7 @@ export async function POST(req: Request) {
       { status: 401 },
     );
   }
+  const { supabase } = auth;
 
   const apiKey = process.env.OPENROUTER_API_KEY;
   const model = process.env.OPENROUTER_MODEL;
@@ -231,12 +234,12 @@ export async function POST(req: Request) {
 
     let activeConversationId: string | undefined;
     let isNewConversation = false;
-    if (isSupabaseConfigured()) {
+    if (isPublicSupabaseConfigured()) {
       try {
         if (requestedConversationId !== null) {
-          const exists = await conversationExists(requestedConversationId);
+          const exists = await conversationExists(requestedConversationId, supabase);
           if (!exists) {
-            return new Response("Wybrana rozmowa nie istnieje albo została usunięta.", {
+            return new Response("Nie znaleziono wybranej rozmowy.", {
               status: 404,
               headers: { "Content-Type": "text/plain; charset=utf-8" },
             });
@@ -245,6 +248,7 @@ export async function POST(req: Request) {
         } else {
           activeConversationId = await createConversation(
             fallbackTitleFromText(lastUserContent || "Nowa rozmowa"),
+            supabase,
           );
           isNewConversation = true;
         }
@@ -269,8 +273,8 @@ export async function POST(req: Request) {
       wycenaZajec: wycenaZajecTool,
       kalendarzFeriiIWakacji: kalendarzFeriiIWakacjiTool,
       wygenerujObraz: createImageTool(apiKey),
-      zapiszProfil: zapiszProfilTool,
-      searchKnowledge: searchKnowledgeTool,
+      zapiszProfil: createZapiszProfilTool(supabase),
+      searchKnowledge: createSearchKnowledgeTool(supabase),
       webSearch: openrouter.tools.webSearch({ maxResults: 3, engine: "native" }),
     };
 
@@ -285,7 +289,7 @@ export async function POST(req: Request) {
 
     let userProfileBlock = "";
     try {
-      const profile = await getProfile();
+      const profile = await getProfile(supabase);
       userProfileBlock = formatProfileForInstructions(profile);
     } catch (profileError) {
       console.error("Błąd odczytu profilu w /api/agent:", profileError);
@@ -363,7 +367,7 @@ export async function POST(req: Request) {
         return undefined;
       },
       onEnd: async ({ responseMessage }) => {
-        if (activeConversationId === undefined || !isSupabaseConfigured()) return;
+        if (activeConversationId === undefined || !isPublicSupabaseConfigured()) return;
 
         const assistantContent = responseMessage
           ? extractPersistableContent(
@@ -372,11 +376,14 @@ export async function POST(req: Request) {
           : "";
 
         try {
-          await saveTurnMessages({
-            conversationId: activeConversationId,
-            userContent: lastUserContent,
-            assistantContent,
-          });
+          await saveTurnMessages(
+            {
+              conversationId: activeConversationId,
+              userContent: lastUserContent,
+              assistantContent,
+            },
+            supabase,
+          );
         } catch (dbError) {
           console.error("Błąd zapisu wiadomości w Supabase:", dbError);
           return;
@@ -390,7 +397,7 @@ export async function POST(req: Request) {
             assistantText: assistantContent,
           });
           if (aiTitle) {
-            await updateConversationTitle(activeConversationId, aiTitle);
+            await updateConversationTitle(activeConversationId, aiTitle, supabase);
           }
         }
       },
@@ -430,13 +437,13 @@ export async function POST(req: Request) {
       }
       requestedConversationId = normalized;
     }
-    if (requestedConversationId !== null && isSupabaseConfigured()) {
-      const exists = await conversationExists(requestedConversationId);
+    if (requestedConversationId !== null && isPublicSupabaseConfigured()) {
+      const exists = await conversationExists(requestedConversationId, supabase);
       if (!exists) {
         return Response.json(
           {
             ok: false,
-            error: { message: "Wybrana rozmowa nie istnieje albo została usunięta." },
+            error: { message: "Nie znaleziono wybranej rozmowy." },
           },
           { status: 404 },
         );
@@ -449,18 +456,22 @@ export async function POST(req: Request) {
     }
 
     let activeConversationId: string | null = requestedConversationId;
-    if (isSupabaseConfigured()) {
+    if (isPublicSupabaseConfigured()) {
       try {
         if (activeConversationId === null) {
           activeConversationId = await createConversation(
             fallbackTitleFromText(`Grafika: ${parsed.data.prompt}`),
+            supabase,
           );
         }
-        await saveTurnMessages({
-          conversationId: activeConversationId,
-          userContent: parsed.data.prompt.trim(),
-          assistantContent: "[obraz]",
-        });
+        await saveTurnMessages(
+          {
+            conversationId: activeConversationId,
+            userContent: parsed.data.prompt.trim(),
+            assistantContent: "[obraz]",
+          },
+          supabase,
+        );
       } catch (dbError) {
         console.error("Błąd zapisu wygenerowanego obrazu w Supabase:", dbError);
       }

@@ -1,45 +1,58 @@
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { sanitizeNextPath } from "@/lib/auth-redirect";
 import { isValidConversationId, type ChatMessage } from "@/lib/chat-types";
 import { loadConversation, loadLatestConversation } from "@/lib/conversations";
 import { getProfile } from "@/lib/profile";
-import { hasValidSession, isAuthConfigured } from "@/lib/session";
-import { isSupabaseConfigured } from "@/lib/supabase";
-import LoginForm from "./login-form";
+import { getAuthenticatedSupabaseContext, isPublicSupabaseConfigured } from "@/lib/supabase/server";
+import { extractUserDisplayInfo } from "@/lib/user-display";
 import styles from "./page.module.css";
 import Workspace from "./workspace";
 
-type HomeSearchParams = Promise<{ c?: string | string[] }>;
+type HomeSearchParams = Promise<{ c?: string | string[]; tab?: string | string[] }>;
 
 export default function Home({ searchParams }: { searchParams: HomeSearchParams }) {
   return (
-    <main className={styles.main}>
-      <Suspense fallback={<p className={styles.waiting}>Ładowanie…</p>}>
+    <div className={styles.pageRoot}>
+      <Suspense fallback={<p className={styles.waitingCenter}>Ładowanie…</p>}>
         <Gate searchParams={searchParams} />
       </Suspense>
-    </main>
+    </div>
   );
 }
 
 // Sesję i rozmowę z Supabase czytamy po stronie serwera, za <Suspense> (wymaga tego Cache Components).
 async function Gate({ searchParams }: { searchParams: HomeSearchParams }) {
   await connection();
-  if (!(await hasValidSession())) {
-    return <LoginForm configured={isAuthConfigured()} />;
-  }
-
   const resolvedParams = await searchParams;
   const rawC = Array.isArray(resolvedParams.c) ? resolvedParams.c[0] : resolvedParams.c;
+  const rawTab = Array.isArray(resolvedParams.tab) ? resolvedParams.tab[0] : resolvedParams.tab;
+
+  const auth = await getAuthenticatedSupabaseContext();
+  if (!auth) {
+    const query = new URLSearchParams();
+    if (rawC) query.set("c", rawC);
+    if (rawTab) query.set("tab", rawTab);
+    const qs = query.toString();
+    const safeNext = sanitizeNextPath(qs ? `/?${qs}` : "/");
+    redirect(safeNext === "/" ? "/login" : `/login?next=${encodeURIComponent(safeNext)}`);
+  }
+
+  const { supabase, user } = auth;
+  const initialTab = rawTab === "analysis" ? "analysis" : "chat";
 
   let initialConversationId: string | null = null;
   let initialMessages: ChatMessage[] = [];
   let initialProfileName: string | null = null;
+  let initialHasProfile = false;
   let dbWarning: string | null = null;
 
-  if (isSupabaseConfigured()) {
+  if (isPublicSupabaseConfigured()) {
     try {
-      const profile = await getProfile();
+      const profile = await getProfile(supabase);
       initialProfileName = profile.name;
+      initialHasProfile = Boolean(profile.name || Object.keys(profile.preferences).length > 0);
     } catch (error) {
       console.error("Błąd odczytu profilu z Supabase:", error);
     }
@@ -49,7 +62,7 @@ async function Gate({ searchParams }: { searchParams: HomeSearchParams }) {
         initialConversationId = null;
         initialMessages = [];
       } else if (isValidConversationId(rawC)) {
-        const loaded = await loadConversation(rawC.trim());
+        const loaded = await loadConversation(rawC.trim(), supabase);
         if (loaded) {
           initialConversationId = loaded.id;
           initialMessages = loaded.messages;
@@ -57,7 +70,7 @@ async function Gate({ searchParams }: { searchParams: HomeSearchParams }) {
           dbWarning = "Nie znaleziono wybranej rozmowy — rozpoczęto nową.";
         }
       } else {
-        const latest = await loadLatestConversation();
+        const latest = await loadLatestConversation(supabase);
         if (latest) {
           initialConversationId = latest.id;
           initialMessages = latest.messages;
@@ -66,18 +79,21 @@ async function Gate({ searchParams }: { searchParams: HomeSearchParams }) {
     } catch (error) {
       console.error("Błąd odczytu rozmowy z Supabase:", error);
       dbWarning =
-        "Nie udało się wczytać historii rozmów z bazy danych. Sprawdź tabele w Supabase.";
+        "Nie udało się wczytać historii rozmów z bazy danych. Sprawdź tabele i polityki RLS w Supabase.";
     }
   }
 
-  const chatKey = rawC === "new" ? "new" : String(initialConversationId ?? "empty");
+  const chatKey = `${user.id}:${rawC === "new" ? "new" : String(initialConversationId ?? "empty")}`;
 
   return (
     <Workspace
+      userDisplay={extractUserDisplayInfo(user)}
       chatKey={chatKey}
       initialConversationId={initialConversationId}
       initialMessages={initialMessages}
       initialProfileName={initialProfileName}
+      initialHasProfile={initialHasProfile}
+      initialTab={initialTab}
       dbWarning={dbWarning}
     />
   );

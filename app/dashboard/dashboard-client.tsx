@@ -1,11 +1,10 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { CityDashboardData, DashboardCard } from "@/lib/travel-dashboard";
+import type { UserDisplayInfo } from "@/lib/user-display";
+import AppShell from "../app-shell";
 import styles from "../page.module.css";
-import ThemeToggle from "../theme-toggle";
 
 type DashboardResponse = {
   ok?: boolean;
@@ -30,29 +29,24 @@ function defaultTravelDate(): string {
   return d.toISOString().slice(0, 10);
 }
 
-export default function DashboardClient() {
-  const router = useRouter();
+export default function DashboardClient({
+  userEmail = null,
+  userDisplay = null,
+}: {
+  userEmail?: string | null;
+  userDisplay?: UserDisplayInfo | null;
+}) {
   const [compareMode, setCompareMode] = useState(false);
   const [city, setCity] = useState("Lizbona");
   const [compareCity, setCompareCity] = useState("Rzym");
   const [date, setDate] = useState("");
   const [loading, setLoading] = useState(false);
-  const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<DashboardResponse | null>(null);
 
   useEffect(() => {
     setDate(defaultTravelDate());
   }, []);
-
-  async function handleLogout() {
-    setLeaving(true);
-    try {
-      await fetch("/api/logout", { method: "POST" });
-    } finally {
-      router.refresh();
-    }
-  }
 
   async function runCheck(targetCity: string, targetDate: string, targetCompare?: string) {
     const cleanCity = targetCity.trim();
@@ -81,7 +75,7 @@ export default function DashboardClient() {
       });
 
       if (res.status === 401) {
-        router.refresh();
+        window.location.replace("/login?next=%2Fdashboard");
         return;
       }
 
@@ -177,27 +171,16 @@ export default function DashboardClient() {
   }
 
   return (
-    <>
-      <header className={styles.header}>
-        <div className={styles.brand}>
-          <h1 className={styles.title}>Asystent podróży</h1>
-          <p className={styles.subtitle}>Pięć źródeł na jednym ekranie · Pracownia z Oknem na Świat</p>
-        </div>
-        <div className={styles.headerActions}>
-          <Link href="/" className={styles.secondary}>
-            ← Czat
-          </Link>
-          <ThemeToggle />
-          <button
-            className={styles.secondary}
-            type="button"
-            onClick={handleLogout}
-            disabled={leaving}
-          >
-            Wyjdź
-          </button>
-        </div>
-      </header>
+    <AppShell userEmail={userEmail} userDisplay={userDisplay}>
+      <div className={styles.dashWrap}>
+        <header className={styles.pageHeader}>
+          <div className={styles.brand}>
+            <h1 className={styles.title}>Asystent podróży</h1>
+            <p className={styles.subtitle}>
+              Pięć źródeł na jednym ekranie · Pracownia z Oknem na Świat
+            </p>
+          </div>
+        </header>
 
       <div className={styles.tabs} role="tablist" aria-label="Tryb dashboardu">
         <button
@@ -308,6 +291,7 @@ export default function DashboardClient() {
           )}
         </section>
       )}
-    </>
+      </div>
+    </AppShell>
   );
 }

@@ -1,4 +1,6 @@
 import { z } from "zod";
+
+export const maxDuration = 60;
 import {
   DuplicateDocumentError,
   importKnowledgeDocument,
@@ -12,8 +14,7 @@ import {
   MAX_KNOWLEDGE_TITLE_LENGTH,
 } from "@/lib/knowledge-chunking";
 import { isEmbeddingModelConfigured } from "@/lib/model";
-import { hasValidSession } from "@/lib/session";
-import { isSupabaseConfigured } from "@/lib/supabase";
+import { getAuthenticatedSupabaseContext, isPublicSupabaseConfigured } from "@/lib/supabase/server";
 
 const importRequestSchema = z.strictObject({
   title: z.string().trim().min(1).max(MAX_KNOWLEDGE_TITLE_LENGTH),
@@ -40,16 +41,17 @@ function unauthorizedResponse() {
 }
 
 export async function GET() {
-  if (!(await hasValidSession())) return unauthorizedResponse();
+  const auth = await getAuthenticatedSupabaseContext();
+  if (!auth) return unauthorizedResponse();
 
-  if (!isSupabaseConfigured()) {
+  if (!isPublicSupabaseConfigured()) {
     return Response.json(
       {
         ok: false,
         error: {
           code: "config",
           message:
-            "Brak konfiguracji Supabase: ustaw SUPABASE_URL i SUPABASE_SECRET_KEY w .env.local.",
+            "Brak konfiguracji Supabase: ustaw NEXT_PUBLIC_SUPABASE_URL i NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY w .env.local.",
         },
       },
       { status: 500 },
@@ -57,7 +59,7 @@ export async function GET() {
   }
 
   try {
-    const documents = await listDocuments();
+    const documents = await listDocuments(auth.supabase);
     return Response.json({ ok: true, documents });
   } catch (error) {
     console.error("Błąd odczytu bazy wiedzy (/api/knowledge):", error);
@@ -72,16 +74,17 @@ export async function GET() {
 }
 
 export async function DELETE(req: Request) {
-  if (!(await hasValidSession())) return unauthorizedResponse();
+  const auth = await getAuthenticatedSupabaseContext();
+  if (!auth) return unauthorizedResponse();
 
-  if (!isSupabaseConfigured()) {
+  if (!isPublicSupabaseConfigured()) {
     return Response.json(
       {
         ok: false,
         error: {
           code: "config",
           message:
-            "Brak konfiguracji Supabase: ustaw SUPABASE_URL i SUPABASE_SECRET_KEY w .env.local.",
+            "Brak konfiguracji Supabase: ustaw NEXT_PUBLIC_SUPABASE_URL i NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY w .env.local.",
         },
       },
       { status: 500 },
@@ -107,7 +110,7 @@ export async function DELETE(req: Request) {
   }
 
   try {
-    const deleted = await deleteDocument(parsed.data.id);
+    const deleted = await deleteDocument(parsed.data.id, auth.supabase);
     if (!deleted) {
       return Response.json(
         { ok: false, error: { code: "not_found", message: "Nie znaleziono dokumentu do usunięcia." } },
@@ -128,16 +131,18 @@ export async function DELETE(req: Request) {
 }
 
 export async function POST(req: Request) {
-  if (!(await hasValidSession())) return unauthorizedResponse();
+  const auth = await getAuthenticatedSupabaseContext();
+  if (!auth) return unauthorizedResponse();
+  const { supabase } = auth;
 
-  if (!isSupabaseConfigured() || !isEmbeddingModelConfigured()) {
+  if (!isPublicSupabaseConfigured() || !isEmbeddingModelConfigured()) {
     return Response.json(
       {
         ok: false,
         error: {
           code: "config",
           message:
-            "Brak konfiguracji: sprawdź SUPABASE_URL, SUPABASE_SECRET_KEY, OPENROUTER_API_KEY oraz OPENROUTER_EMBEDDING_MODEL w .env.local i uruchom serwer ponownie.",
+            "Brak konfiguracji: sprawdź NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, OPENROUTER_API_KEY oraz OPENROUTER_EMBEDDING_MODEL w .env.local i uruchom serwer ponownie.",
         },
       },
       { status: 500 },
@@ -171,7 +176,7 @@ export async function POST(req: Request) {
   const { title, content, chunkingMode, replaceExisting } = parsed.data;
 
   try {
-    const duplicateIds = await findDocumentIdsByTitle(title);
+    const duplicateIds = await findDocumentIdsByTitle(title, supabase);
     if (duplicateIds.length > 0 && !replaceExisting) {
       return Response.json(
         {
@@ -203,14 +208,17 @@ export async function POST(req: Request) {
       };
 
       try {
-        const result = await importKnowledgeDocument({
-          title,
-          content,
-          chunkingMode,
-          replaceExisting,
-          onStage: (stage) => send({ type: "stage", stage }),
-        });
-        const documents = await listDocuments();
+        const result = await importKnowledgeDocument(
+          {
+            title,
+            content,
+            chunkingMode,
+            replaceExisting,
+            onStage: (stage) => send({ type: "stage", stage }),
+          },
+          supabase,
+        );
+        const documents = await listDocuments(supabase);
         send({ type: "done", result, documents });
       } catch (error) {
         if (error instanceof KnowledgeImportError) {

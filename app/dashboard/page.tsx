@@ -1,23 +1,27 @@
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { hasValidSession, isAuthConfigured } from "@/lib/session";
-import LoginForm from "../login-form";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { extractUserDisplayInfo } from "@/lib/user-display";
 import styles from "../page.module.css";
 import DashboardClient from "./dashboard-client";
 
 export default function DashboardPage() {
   return (
-    <main className={styles.main}>
-      <Suspense fallback={<p className={styles.waiting}>Ładowanie…</p>}>
+    <div className={styles.pageRoot}>
+      <Suspense fallback={<p className={styles.waitingCenter}>Ładowanie…</p>}>
         <DashboardGate />
       </Suspense>
-    </main>
+    </div>
   );
 }
 
 // Sesję sprawdzamy po stronie serwera za <Suspense> (Cache Components).
 async function DashboardGate() {
   await connection();
-  if (await hasValidSession()) return <DashboardClient />;
-  return <LoginForm configured={isAuthConfigured()} />;
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    redirect("/login?next=%2Fdashboard");
+  }
+  return <DashboardClient userDisplay={extractUserDisplayInfo(user)} />;
 }

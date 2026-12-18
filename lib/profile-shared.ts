@@ -39,10 +39,13 @@ export function labelForPreferenceKey(key: string): string {
   return KNOWN_PREFERENCE_LABELS[key] ?? key;
 }
 
-export function buildGreetingText(name: string | null): string {
+export function buildGreetingText(name: string | null, hasPreferences = false): string {
   const trimmed = name?.trim();
   if (trimmed) {
     return `Cześć, ${trimmed}! W czym mogę Ci dziś pomóc w Pracowni z Oknem na Świat?`;
   }
-  return "Dzień dobry! Jestem asystentem Pracowni z Oknem na Świat. Jak mogę się do Ciebie zwracać?";
+  if (!hasPreferences) {
+    return "Dzień dobry! Jestem asystentem biura Pracowni z Oknem na Świat — pomagam przygotowywać szkice odpowiedzi do klientów, wyceniać zajęcia i sprawdzać bazę wiedzy oraz ferie. Na początek powiedz mi: jak mam się do Ciebie zwracać oraz jaki rodzaj zajęć (korepetycje, egzaminacyjne, konkursy/olimpiady; 60 lub 90 min) i województwo obsługujesz najczęściej?";
+  }
+  return "Dzień dobry! W czym mogę Ci dziś pomóc w Pracowni z Oknem na Świat?";
 }

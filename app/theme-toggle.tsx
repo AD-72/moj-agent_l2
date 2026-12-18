@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { IconMoon, IconSun } from "./icons";
 import styles from "./page.module.css";
 
 type Theme = "light" | "dark";
@@ -49,7 +50,6 @@ export default function ThemeToggle() {
   }
 
   const label = theme === null ? "Motyw" : theme === "dark" ? "Ciemny" : "Jasny";
-  const icon = theme === "dark" ? "🌙" : "☀️";
   const nextLabel = theme === "dark" ? "jasny" : "ciemny";
 
   return (
@@ -60,7 +60,11 @@ export default function ThemeToggle() {
       aria-label={`Przełącz na motyw ${nextLabel}`}
       title={`Przełącz na motyw ${nextLabel}`}
     >
-      <span aria-hidden="true">{icon}</span>
+      {theme === "dark" ? (
+        <IconMoon size={16} className={styles.navIcon} />
+      ) : (
+        <IconSun size={16} className={styles.navIcon} />
+      )}
       <span>{label}</span>
     </button>
   );

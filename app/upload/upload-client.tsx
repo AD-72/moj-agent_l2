@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   type ChunkingMode,
@@ -9,10 +7,13 @@ import {
   MAX_KNOWLEDGE_CONTENT_LENGTH,
   MAX_KNOWLEDGE_TITLE_LENGTH,
 } from "@/lib/knowledge-chunking";
+import type { UserDisplayInfo } from "@/lib/user-display";
+import AppShell from "../app-shell";
 import styles from "../page.module.css";
-import ThemeToggle from "../theme-toggle";
 
 interface UploadClientProps {
+  userEmail?: string | null;
+  userDisplay?: UserDisplayInfo | null;
   initialDocuments: DocumentSummary[];
   initialError: string | null;
 }
@@ -54,8 +55,12 @@ function formatFragmentCount(count: number): string {
   return `${count} fragmentów`;
 }
 
-export default function UploadClient({ initialDocuments, initialError }: UploadClientProps) {
-  const router = useRouter();
+export default function UploadClient({
+  userEmail = null,
+  userDisplay = null,
+  initialDocuments,
+  initialError,
+}: UploadClientProps) {
   const [documents, setDocuments] = useState<DocumentSummary[]>(initialDocuments);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -86,7 +91,7 @@ export default function UploadClient({ initialDocuments, initialError }: UploadC
       });
 
       if (res.status === 401) {
-        router.refresh();
+        window.location.replace("/login?next=%2Fupload");
         return;
       }
 
@@ -239,7 +244,7 @@ export default function UploadClient({ initialDocuments, initialError }: UploadC
       });
 
       if (res.status === 401) {
-        router.refresh();
+        window.location.replace("/login?next=%2Fupload");
         return;
       }
 
@@ -263,24 +268,16 @@ export default function UploadClient({ initialDocuments, initialError }: UploadC
   }
 
   return (
-    <div className={styles.uploadWrap}>
-      <header className={styles.header}>
-        <div className={styles.brand}>
-          <h1 className={styles.title}>Baza wiedzy</h1>
-          <p className={styles.subtitle}>
-            Pracownia z Oknem na Świat · dokumenty i embeddingi (pgvector)
-          </p>
-        </div>
-        <div className={styles.headerActions}>
-          <Link href="/" className={styles.secondary}>
-            Wróć do czatu
-          </Link>
-          <Link href="/history" className={styles.secondary}>
-            Historia
-          </Link>
-          <ThemeToggle />
-        </div>
-      </header>
+    <AppShell userEmail={userEmail} userDisplay={userDisplay}>
+      <div className={styles.uploadWrap}>
+        <header className={styles.pageHeader}>
+          <div className={styles.brand}>
+            <h1 className={styles.title}>Baza wiedzy</h1>
+            <p className={styles.subtitle}>
+              Pracownia z Oknem na Świat · dokumenty i embeddingi (pgvector)
+            </p>
+          </div>
+        </header>
 
       {error && <p className={styles.error}>{error}</p>}
       {successMessage && <p className={styles.successBanner}>{successMessage}</p>}
@@ -396,6 +393,7 @@ export default function UploadClient({ initialDocuments, initialError }: UploadC
           </ul>
         )}
       </section>
-    </div>
+      </div>
+    </AppShell>
   );
 }

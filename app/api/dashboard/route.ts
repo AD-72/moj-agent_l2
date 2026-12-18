@@ -1,7 +1,9 @@
 import { generateText } from "ai";
+
+export const maxDuration = 60;
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { z } from "zod";
-import { hasValidSession } from "@/lib/session";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { fetchCityDashboard, type CityDashboardData } from "@/lib/travel-dashboard";
 
 const SUMMARY_TIMEOUT_MS = 30_000;
@@ -23,8 +25,9 @@ function formatCityForPrompt(data: CityDashboardData): string {
 }
 
 export async function POST(req: Request) {
-  // Sesja sprawdzana PRZED jakimkolwiek wywołaniem zewnętrznego API lub modelu.
-  if (!(await hasValidSession())) {
+  // Sesja sprawdzana po stronie serwera PRZED jakimkolwiek wywołaniem zewnętrznego API lub modelu.
+  const user = await getAuthenticatedUser();
+  if (!user) {
     return Response.json(
       { ok: false, error: { message: "Brak dostępu lub sesja wygasła. Zaloguj się ponownie." } },
       { status: 401 },
