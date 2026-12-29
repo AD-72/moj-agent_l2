@@ -3,6 +3,11 @@ import { generateText } from "ai";
 export const maxDuration = 60;
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { z } from "zod";
+import {
+  checkAndRecordApiUsage,
+  extractTokenUsage,
+  finalizeApiUsage,
+} from "@/lib/security-store";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { fetchCityDashboard, type CityDashboardData } from "@/lib/travel-dashboard";
 
@@ -31,6 +36,19 @@ export async function POST(req: Request) {
     return Response.json(
       { ok: false, error: { message: "Brak dostępu lub sesja wygasła. Zaloguj się ponownie." } },
       { status: 401 },
+    );
+  }
+
+  const limitCheck = await checkAndRecordApiUsage({
+    userId: user.id,
+    userEmail: user.email ?? null,
+    endpoint: "/api/dashboard",
+    model: process.env.OPENROUTER_MODEL ?? null,
+  });
+  if (!limitCheck.allowed) {
+    return Response.json(
+      { ok: false, error: { code: limitCheck.code, message: limitCheck.message } },
+      { status: limitCheck.status },
     );
   }
 
@@ -91,6 +109,10 @@ export async function POST(req: Request) {
         instructions,
         messages: [{ role: "user", content: prompt }],
         abortSignal: AbortSignal.timeout(SUMMARY_TIMEOUT_MS),
+      });
+      await finalizeApiUsage(limitCheck.usageId, {
+        model: aiResult.finalStep?.response?.modelId ?? model,
+        ...extractTokenUsage(aiResult.totalUsage),
       });
       summary = aiResult.text.trim() || null;
     } catch (error) {

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const maxDuration = 60;
+import { isAdminEmail } from "@/lib/admin";
 import {
   DuplicateDocumentError,
   importKnowledgeDocument,
@@ -13,7 +14,13 @@ import {
   MAX_KNOWLEDGE_CONTENT_LENGTH,
   MAX_KNOWLEDGE_TITLE_LENGTH,
 } from "@/lib/knowledge-chunking";
-import { isEmbeddingModelConfigured } from "@/lib/model";
+import { getEmbeddingModelName, isEmbeddingModelConfigured } from "@/lib/model";
+import { validateKnowledgeDocument } from "@/lib/security-rules";
+import {
+  checkAndRecordApiUsage,
+  finalizeApiUsage,
+  logSecurityEvent,
+} from "@/lib/security-store";
 import { getAuthenticatedSupabaseContext, isPublicSupabaseConfigured } from "@/lib/supabase/server";
 
 const importRequestSchema = z.strictObject({
@@ -40,9 +47,31 @@ function unauthorizedResponse() {
   );
 }
 
+function forbiddenResponse() {
+  return Response.json(
+    {
+      ok: false,
+      error: {
+        code: "forbidden",
+        message: "Brak dostępu. Zarządzanie bazą wiedzy jest dostępne wyłącznie dla administratora.",
+      },
+    },
+    { status: 403 },
+  );
+}
+
 export async function GET() {
   const auth = await getAuthenticatedSupabaseContext();
   if (!auth) return unauthorizedResponse();
+  if (!isAdminEmail(auth.user.email)) {
+    await logSecurityEvent({
+      userId: auth.user.id,
+      userEmail: auth.user.email ?? null,
+      kind: "brak dostępu",
+      reason: "Próba wywołania GET /api/knowledge bez uprawnień administratora",
+    });
+    return forbiddenResponse();
+  }
 
   if (!isPublicSupabaseConfigured()) {
     return Response.json(
@@ -76,6 +105,15 @@ export async function GET() {
 export async function DELETE(req: Request) {
   const auth = await getAuthenticatedSupabaseContext();
   if (!auth) return unauthorizedResponse();
+  if (!isAdminEmail(auth.user.email)) {
+    await logSecurityEvent({
+      userId: auth.user.id,
+      userEmail: auth.user.email ?? null,
+      kind: "brak dostępu",
+      reason: "Próba wywołania DELETE /api/knowledge bez uprawnień administratora",
+    });
+    return forbiddenResponse();
+  }
 
   if (!isPublicSupabaseConfigured()) {
     return Response.json(
@@ -133,7 +171,30 @@ export async function DELETE(req: Request) {
 export async function POST(req: Request) {
   const auth = await getAuthenticatedSupabaseContext();
   if (!auth) return unauthorizedResponse();
+  if (!isAdminEmail(auth.user.email)) {
+    await logSecurityEvent({
+      userId: auth.user.id,
+      userEmail: auth.user.email ?? null,
+      kind: "brak dostępu",
+      reason: "Próba wywołania POST /api/knowledge bez uprawnień administratora",
+    });
+    return forbiddenResponse();
+  }
   const { supabase } = auth;
+
+  const modelName = isEmbeddingModelConfigured() ? getEmbeddingModelName() : null;
+  const limitCheck = await checkAndRecordApiUsage({
+    userId: auth.user.id,
+    userEmail: auth.user.email ?? null,
+    endpoint: "/api/knowledge",
+    model: modelName,
+  });
+  if (!limitCheck.allowed) {
+    return Response.json(
+      { ok: false, error: { code: limitCheck.code, message: limitCheck.message } },
+      { status: limitCheck.status },
+    );
+  }
 
   if (!isPublicSupabaseConfigured() || !isEmbeddingModelConfigured()) {
     return Response.json(
@@ -174,6 +235,26 @@ export async function POST(req: Request) {
   }
 
   const { title, content, chunkingMode, replaceExisting } = parsed.data;
+
+  const docValidation = validateKnowledgeDocument(title, content);
+  if (!docValidation.ok) {
+    await logSecurityEvent({
+      userId: auth.user.id,
+      userEmail: auth.user.email ?? null,
+      kind: "odrzucony dokument",
+      reason: docValidation.reason,
+    });
+    return Response.json(
+      {
+        ok: false,
+        error: {
+          code: "blocked_document",
+          message: docValidation.userMessage,
+        },
+      },
+      { status: 400 },
+    );
+  }
 
   try {
     const duplicateIds = await findDocumentIdsByTitle(title, supabase);
@@ -218,6 +299,11 @@ export async function POST(req: Request) {
           },
           supabase,
         );
+        await finalizeApiUsage(limitCheck.usageId, {
+          model: modelName,
+          inputTokens: result.embeddingTokens,
+          outputTokens: 0,
+        });
         const documents = await listDocuments(supabase);
         send({ type: "done", result, documents });
       } catch (error) {

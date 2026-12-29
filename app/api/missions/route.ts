@@ -46,6 +46,11 @@ import {
 import { createWebSearchTool, getChatModel } from "@/lib/model";
 import { getProfile } from "@/lib/profile";
 import { collectModelSources, type Source } from "@/lib/sources";
+import {
+  checkAndRecordApiUsage,
+  extractTokenUsage,
+  finalizeApiUsage,
+} from "@/lib/security-store";
 import { getAuthenticatedSupabaseContext } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
@@ -359,6 +364,19 @@ export async function POST(req: Request) {
   if (!auth) return unauthorizedResponse();
   const { supabase } = auth;
 
+  const limitCheck = await checkAndRecordApiUsage({
+    userId: auth.user.id,
+    userEmail: auth.user.email ?? null,
+    endpoint: "/api/missions",
+    model: process.env.OPENROUTER_MODEL ?? null,
+  });
+  if (!limitCheck.allowed) {
+    return Response.json(
+      { ok: false, error: { code: limitCheck.code, message: limitCheck.message } },
+      { status: limitCheck.status },
+    );
+  }
+
   if (!process.env.OPENROUTER_API_KEY?.trim() || !process.env.OPENROUTER_MODEL?.trim()) {
     return Response.json(
       {
@@ -414,9 +432,15 @@ export async function POST(req: Request) {
         abortSignal: missionSignal,
       });
       const step1Ms = Date.now() - t0;
+      const step1Tokens = extractTokenUsage(searchRes.totalUsage);
 
       const sources = extractAllSources(searchRes);
       if (sources.length === 0) {
+        await finalizeApiUsage(limitCheck.usageId, {
+          model: process.env.OPENROUTER_MODEL ?? null,
+          inputTokens: step1Tokens.inputTokens,
+          outputTokens: step1Tokens.outputTokens,
+        });
         console.info("Misja raport:", { step1Ms, step2Ms: 0, sources: 0 });
         return Response.json({
           ok: true,
@@ -462,6 +486,12 @@ export async function POST(req: Request) {
         abortSignal: missionSignal,
       });
       const step2Ms = Date.now() - t1;
+      const step2Tokens = extractTokenUsage(structureRes.totalUsage);
+      await finalizeApiUsage(limitCheck.usageId, {
+        model: structureRes.finalStep?.response?.modelId ?? process.env.OPENROUTER_MODEL ?? null,
+        inputTokens: step1Tokens.inputTokens + step2Tokens.inputTokens,
+        outputTokens: step1Tokens.outputTokens + step2Tokens.outputTokens,
+      });
       console.info("Misja raport:", { step1Ms, step2Ms, sources: sources.length });
 
       const byFinish = failureForFinishReason(structureRes.finishReason);
@@ -621,6 +651,10 @@ export async function POST(req: Request) {
         learnedRules: savedPriorityRules.length,
         overridesApplied: priorityOverrides.length,
       });
+      await finalizeApiUsage(limitCheck.usageId, {
+        model: planRes.finalStep?.response?.modelId ?? process.env.OPENROUTER_MODEL ?? null,
+        ...extractTokenUsage(planRes.totalUsage),
+      });
 
       const byFinish = failureForFinishReason(planRes.finishReason);
       if (byFinish) {
@@ -726,6 +760,7 @@ export async function POST(req: Request) {
       abortSignal: missionSignal,
     });
     const step1Ms = Date.now() - t0;
+    const step1Tokens = extractTokenUsage(searchRes.totalUsage);
 
     const sources = extractAllSources(searchRes);
     const numberedSources = formatNumberedSources(sources);
@@ -757,6 +792,12 @@ export async function POST(req: Request) {
       abortSignal: missionSignal,
     });
     const step2Ms = Date.now() - t1;
+    const step2Tokens = extractTokenUsage(structureRes.totalUsage);
+    await finalizeApiUsage(limitCheck.usageId, {
+      model: structureRes.finalStep?.response?.modelId ?? process.env.OPENROUTER_MODEL ?? null,
+      inputTokens: step1Tokens.inputTokens + step2Tokens.inputTokens,
+      outputTokens: step1Tokens.outputTokens + step2Tokens.outputTokens,
+    });
     console.info("Misja porownanie:", { step1Ms, step2Ms, sources: sources.length });
 
     const byFinish = failureForFinishReason(structureRes.finishReason);

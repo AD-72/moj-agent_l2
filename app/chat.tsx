@@ -32,6 +32,21 @@ type GeneratedImageItem = {
   brandStyle?: string;
 };
 
+function extractReadableChatError(err: Error | undefined): string | null {
+  const raw = err?.message?.trim();
+  if (!raw) return null;
+  if (raw.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: { message?: string }; message?: string };
+      if (parsed.error?.message?.trim()) return parsed.error.message.trim();
+      if (parsed.message?.trim()) return parsed.message.trim();
+    } catch {
+      // zostawiamy surową treść błędu z serwera
+    }
+  }
+  return raw;
+}
+
 function extensionForMediaType(mediaType: string): string {
   if (mediaType === "image/jpeg") return "jpg";
   if (mediaType === "image/webp") return "webp";
@@ -423,7 +438,7 @@ export default function Chat({
     }
   }, [draftPrompt]);
 
-  const combinedError = clientError ?? error?.message ?? null;
+  const combinedError = clientError ?? extractReadableChatError(error);
 
   return (
     <>

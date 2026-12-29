@@ -216,6 +216,7 @@ export async function importKnowledgeDocument(
   chunkCount: number;
   replacedCount: number;
   backfilledCount: number;
+  embeddingTokens: number;
 }> {
   assertServerOnly();
   const supabase = await resolveClient(client);
@@ -240,12 +241,14 @@ export async function importKnowledgeDocument(
   // Etap 2: Generowanie embeddingów przed dotknięciem bazy (w razie błędu nie zostawiamy pustych dokumentów)
   params.onStage?.("embeddingi");
   let vectorStrings: string[];
+  let embeddingTokens = 0;
   try {
-    const { embeddings } = await embedMany({
+    const { embeddings, usage } = await embedMany({
       model: getEmbeddingModel(),
       values: chunks,
       abortSignal: AbortSignal.timeout(60_000),
     });
+    embeddingTokens = Math.max(0, Math.round(usage?.tokens ?? 0));
     if (embeddings.length !== chunks.length) {
       throw new KnowledgeImportError(
         "embeddingi",
@@ -322,6 +325,7 @@ export async function importKnowledgeDocument(
     chunkCount: chunks.length,
     replacedCount: existingIds.length,
     backfilledCount,
+    embeddingTokens,
   };
 }
 

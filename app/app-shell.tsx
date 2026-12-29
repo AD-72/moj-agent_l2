@@ -25,6 +25,7 @@ import {
   IconPalette,
   IconPlus,
   IconProfile,
+  IconShield,
   IconZap,
 } from "./icons";
 import styles from "./page.module.css";
@@ -103,6 +104,7 @@ export default function AppShell({
   }
 
   const isHome = pathname === "/";
+  const isAdmin = Boolean(resolvedUser?.isAdmin);
 
   return (
     <div className={styles.appShell}>
@@ -287,15 +289,17 @@ export default function AppShell({
         <div className={styles.sidebarSection}>
           <span className={styles.sidebarSectionLabel}>Funkcje i pamięć</span>
           <nav className={styles.sidebarNav}>
-            <Link
-              href="/upload"
-              aria-current={pathname === "/upload" ? "page" : undefined}
-              className={pathname === "/upload" ? styles.sidebarItemActive : styles.sidebarItem}
-              onClick={closeMobile}
-            >
-              <IconKnowledge size={17} className={styles.navIcon} />
-              <span>Baza wiedzy</span>
-            </Link>
+            {isAdmin && (
+              <Link
+                href="/upload"
+                aria-current={pathname === "/upload" ? "page" : undefined}
+                className={pathname === "/upload" ? styles.sidebarItemActive : styles.sidebarItem}
+                onClick={closeMobile}
+              >
+                <IconKnowledge size={17} className={styles.navIcon} />
+                <span>Baza wiedzy</span>
+              </Link>
+            )}
             <Link
               href="/history"
               aria-current={pathname === "/history" ? "page" : undefined}
@@ -352,6 +356,19 @@ export default function AppShell({
               <IconBriefing size={17} className={styles.navIcon} />
               <span>Briefingi</span>
             </Link>
+            {isAdmin && (
+              <Link
+                href="/admin/security"
+                aria-current={pathname === "/admin/security" ? "page" : undefined}
+                className={
+                  pathname === "/admin/security" ? styles.sidebarItemActive : styles.sidebarItem
+                }
+                onClick={closeMobile}
+              >
+                <IconShield size={17} className={styles.navIcon} />
+                <span>Bezpieczeństwo</span>
+              </Link>
+            )}
           </nav>
         </div>
 

@@ -14,7 +14,8 @@ export function isSupabaseConfigured(): boolean {
 }
 
 // Klient Supabase działa wyłącznie na serwerze i używa klucza secret (wyłącznie do tabel wspólnych:
-// baza wiedzy documents/chunks oraz briefingi/webhooki briefings — nigdy do prywatnych tabel użytkowników).
+// baza wiedzy documents/chunks oraz briefingi/webhooki briefings — nigdy do prywatnych tabel użytkowników,
+// takich jak conversations, messages, user_profiles, mission_runs, notes).
 export function getSupabaseClient(): SupabaseClient {
   assertServerOnly();
   if (cachedClient) return cachedClient;

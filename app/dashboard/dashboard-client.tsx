@@ -42,6 +42,7 @@ export default function DashboardClient({
   const [date, setDate] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [summaryLimitError, setSummaryLimitError] = useState<string | null>(null);
   const [data, setData] = useState<DashboardResponse | null>(null);
 
   useEffect(() => {
@@ -63,6 +64,7 @@ export default function DashboardClient({
 
     setLoading(true);
     setError(null);
+    setSummaryLimitError(null);
     try {
       const res = await fetch("/api/dashboard", {
         method: "POST",
@@ -84,6 +86,13 @@ export default function DashboardClient({
         body = (await res.json()) as DashboardResponse;
       } catch {
         // nie-JSON
+      }
+
+      if (res.status === 429 || res.status === 503) {
+        setSummaryLimitError(
+          body?.error?.message ?? `Przekroczono limit użycia (HTTP ${res.status}).`,
+        );
+        return;
       }
 
       if (!res.ok || !body?.ok || !body.primary) {
@@ -279,14 +288,18 @@ export default function DashboardClient({
         </section>
       )}
 
-      {!loading && data?.primary && (
+      {!loading && (summaryLimitError || data?.primary) && (
         <section className={styles.dashSummary} aria-label="Podsumowanie agenta">
           <h2>Podsumowanie agenta</h2>
-          {data.summary ? (
+          {summaryLimitError ? (
+            <p className={styles.error} role="alert">
+              {summaryLimitError}
+            </p>
+          ) : data?.summary ? (
             <p>{data.summary}</p>
           ) : (
             <p className={styles.waiting}>
-              {data.summaryError ?? "Podsumowanie niedostępne."}
+              {data?.summaryError ?? "Podsumowanie niedostępne."}
             </p>
           )}
         </section>

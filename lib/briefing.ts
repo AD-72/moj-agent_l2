@@ -827,6 +827,8 @@ export type WeeklyBriefingSummaryOutcome =
       summary: BriefingListItem;
       sourceBriefingIds: string[];
       sourceCount: number;
+      modelUsed: string;
+      usage: { inputTokens: number; outputTokens: number };
     }
   | {
       ok: false;
@@ -935,6 +937,7 @@ export async function generateWeeklyBriefingSummary(): Promise<WeeklyBriefingSum
     .slice(0, 28_000);
 
   let modelSummary = "";
+  let tokenUsage = { inputTokens: 0, outputTokens: 0 };
   try {
     const aiRes = await generateText({
       model: getBriefingModel(),
@@ -956,6 +959,10 @@ export async function generateWeeklyBriefingSummary(): Promise<WeeklyBriefingSum
       maxOutputTokens: 2500,
       abortSignal: AbortSignal.timeout(45_000),
     });
+    tokenUsage = {
+      inputTokens: Math.max(0, Math.round(aiRes.totalUsage?.inputTokens ?? 0)),
+      outputTokens: Math.max(0, Math.round(aiRes.totalUsage?.outputTokens ?? 0)),
+    };
     modelSummary = aiRes.text.trim();
   } catch (err) {
     console.error("Błąd generowania podsumowania tygodnia:", err instanceof Error ? err.message : err);
@@ -1034,5 +1041,7 @@ export async function generateWeeklyBriefingSummary(): Promise<WeeklyBriefingSum
     },
     sourceBriefingIds,
     sourceCount: sourceRows.length,
+    modelUsed: modelName,
+    usage: tokenUsage,
   };
 }

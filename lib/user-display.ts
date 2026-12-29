@@ -1,4 +1,5 @@
 import type { User } from "@supabase/supabase-js";
+import { isAdminEmail } from "@/lib/admin";
 
 export interface UserDisplayInfo {
   displayName: string;
@@ -6,6 +7,7 @@ export interface UserDisplayInfo {
   email: string | null;
   avatarUrl: string | null;
   initial: string;
+  isAdmin?: boolean;
 }
 
 function readStringField(record: Record<string, unknown> | undefined, keys: string[]): string | null {
@@ -88,6 +90,7 @@ export function extractUserDisplayInfo(user: User): UserDisplayInfo {
     email,
     avatarUrl,
     initial,
+    isAdmin: isAdminEmail(email),
   };
 }
 

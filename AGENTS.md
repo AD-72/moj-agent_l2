@@ -10,6 +10,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Wyjątki bezpieczeństwa dla automatyzacji (Lekcja 9)
 
-1. Tabela `public.briefings` korzysta z serwerowego połączenia z kluczem secret (`lib/supabase.ts`), ponieważ harmonogram (cron) i webhook nie mają zalogowanej osoby. Nadal nie wolno używać klucza secret do czytania ani zapisywania prywatnych tabel użytkowników (`conversations`, `messages`, `user_profiles`, `mission_runs`).
+1. Tabela `public.briefings` korzysta z serwerowego połączenia z kluczem secret (`lib/supabase.ts`), ponieważ harmonogram (cron) i webhook nie mają zalogowanej osoby. Nadal nie wolno używać klucza secret do czytania ani zapisywania prywatnych tabel użytkowników (`conversations`, `messages`, `user_profiles`, `mission_runs`, `notes`).
 2. Endpointy dla automatu (`/api/cron/*`, `/api/webhook`) weryfikują sekret z nagłówka `Authorization: Bearer <sekret>` zamiast sesji zalogowanej osoby i zwracają `401` przy braku lub niezgodności sekretu, zanim wywołają model lub zapiszą dane w bazie.
+
+## Zasady prywatnych danych użytkowników (Lekcja 10)
+
+1. Nie wolno trzymać prywatnych danych użytkowników (w tym notatek agenta) w pamięci serwera (`globalThis` / tablice RAM).
+2. Prywatne notatki są zapisywane i czytane wyłącznie w tabeli `public.notes` w Supabase (z włączonym RLS `tylko wlasne notatki`), połączeniem zalogowanej osoby (`lib/supabase/server.ts`) — nigdy kluczem secret. O tym, czyje to notatki, decyduje wyłącznie sesja zweryfikowana po stronie serwera.
+3. Tabele `public.api_usage` i `public.security_events` korzystają z serwerowego połączenia z kluczem secret (`lib/supabase.ts`) wyłącznie po wcześniejszym zweryfikowaniu sesji zalogowanej osoby (lub uprawnień administratora `ADMIN_EMAILS` w panelu `/admin/security` i `/api/admin/security`). W `security_events` nigdy nie wolno zapisywać treści rozmów ani odrzuconych wiadomości użytkownika.
+
 

@@ -2992,3 +2992,181 @@
   text-decoration: underline;
   word-break: break-all;
 }
+
+/* Panel bezpieczeństwa (/admin/security) — Lekcja 10 */
+.securityWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.securityMetaGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.securityStatCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.securityStatLabel {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.securityStatValue {
+  font-size: 1rem;
+  color: var(--foreground);
+}
+
+.securityCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.securitySectionTitle {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--foreground);
+}
+
+.securityNote {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.securityAlertList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.securityAlertDanger,
+.securityAlertWarning {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.securityAlertDanger {
+  border-color: rgba(220, 38, 38, 0.45);
+  background: rgba(220, 38, 38, 0.08);
+}
+
+.securityAlertWarning {
+  border-color: rgba(217, 119, 6, 0.45);
+  background: rgba(217, 119, 6, 0.09);
+}
+
+.securityAlertTop {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.92rem;
+}
+
+.securityAlertEmail {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.securityAlertDetails {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--foreground);
+}
+
+.securityTableWrap {
+  overflow-x: auto;
+}
+
+.securityTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.securityTable th,
+.securityTable td {
+  text-align: left;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.securityTable th {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.securityNoWrap {
+  white-space: nowrap;
+}
+
+.securityKindBadge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: var(--surface-muted);
+  border: 1px solid var(--border-strong);
+  color: var(--foreground);
+  white-space: nowrap;
+}
+
+.securityBarWrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 110px;
+}
+
+.securityBarTrack {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+
+.securityBarOk,
+.securityBarWarning,
+.securityBarDanger {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.securityBarOk {
+  background: var(--accent);
+}
+
+.securityBarWarning {
+  background: #d97706;
+}
+
+.securityBarDanger {
+  background: #dc2626;
+}

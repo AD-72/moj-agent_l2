@@ -140,6 +140,7 @@ export type KnowledgeSearchOutput =
       znaleziono: boolean;
       progPodobienstwa: number;
       odfiltrowaneLiczba: number;
+      instrukcjaCytowania?: string;
       fragmenty: KnowledgeSourceChunk[];
       komunikat?: string;
     }

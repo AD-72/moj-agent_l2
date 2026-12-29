@@ -1,10 +1,13 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { isAdminEmail } from "@/lib/admin";
 import { listDocuments } from "@/lib/knowledge";
 import type { DocumentSummary } from "@/lib/knowledge-chunking";
+import { logSecurityEvent } from "@/lib/security-store";
 import { getAuthenticatedSupabaseContext, isPublicSupabaseConfigured } from "@/lib/supabase/server";
 import { extractUserDisplayInfo } from "@/lib/user-display";
+import AppShell from "../app-shell";
 import styles from "../page.module.css";
 import UploadClient from "./upload-client";
 
@@ -26,6 +29,26 @@ async function UploadGate() {
     redirect("/login?next=%2Fupload");
   }
   const { supabase, user } = auth;
+  const userDisplay = extractUserDisplayInfo(user);
+
+  if (!isAdminEmail(user.email)) {
+    await logSecurityEvent({
+      userId: user.id,
+      userEmail: user.email ?? null,
+      kind: "brak dostępu",
+      reason: "Próba wejścia na /upload bez uprawnień administratora",
+    });
+    return (
+      <AppShell userEmail={user.email} userDisplay={userDisplay}>
+        <section className={styles.securityCard} aria-label="Brak dostępu">
+          <h1 className={styles.title}>Brak dostępu</h1>
+          <p className={styles.error} role="alert">
+            Zarządzanie bazą wiedzy jest dostępne wyłącznie dla administratora.
+          </p>
+        </section>
+      </AppShell>
+    );
+  }
 
   let documents: DocumentSummary[] = [];
   let initialError: string | null = null;
@@ -44,7 +67,7 @@ async function UploadGate() {
 
   return (
     <UploadClient
-      userDisplay={extractUserDisplayInfo(user)}
+      userDisplay={userDisplay}
       initialDocuments={documents}
       initialError={initialError}
     />

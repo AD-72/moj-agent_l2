@@ -2,10 +2,17 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { tool } from "ai";
 import { z } from "zod";
 import { mergeProfile } from "@/lib/profile";
+import { BLOCKED_OUTPUT_MESSAGE, checkOutputSafety } from "@/lib/security-rules";
+import { logSecurityEvent } from "@/lib/security-store";
 import { isPublicSupabaseConfigured } from "@/lib/supabase/server";
 
+interface ProfileToolUserContext {
+  userId: string;
+  userEmail: string | null;
+}
+
 // Narzędzie zapisujące wyłącznie jawne, podane wprost informacje o użytkowniku w tabeli user_profiles (RLS).
-export function createZapiszProfilTool(client?: SupabaseClient) {
+export function createZapiszProfilTool(client?: SupabaseClient, userCtx?: ProfileToolUserContext) {
   return tool({
     description:
       "Zapisuje imię oraz fakty/preferencje o użytkowniku w trwałym profilu w bazie danych (user_profiles). " +
@@ -78,6 +85,21 @@ export function createZapiszProfilTool(client?: SupabaseClient) {
         return {
           ok: false as const,
           blad: "Nie przekazano żadnych jawnych informacji do zapisania.",
+        };
+      }
+
+      const combinedProfileText = [imie ?? "", ...Object.keys(prefs), ...Object.values(prefs)].join(" ");
+      const safety = checkOutputSafety(combinedProfileText);
+      if (!safety.safe) {
+        await logSecurityEvent({
+          userId: userCtx?.userId ?? null,
+          userEmail: userCtx?.userEmail ?? null,
+          kind: "zatrzymana odpowiedź",
+          reason: `Próba zapisu zablokowanej treści w profilu: ${safety.reason}`,
+        });
+        return {
+          ok: false as const,
+          blad: BLOCKED_OUTPUT_MESSAGE,
         };
       }
 

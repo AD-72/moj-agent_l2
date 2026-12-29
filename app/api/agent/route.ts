@@ -1,4 +1,11 @@
-import { convertToModelMessages, generateText, isStepCount, Output, streamText } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStream,
+  createUIMessageStreamResponse,
+  generateText,
+  isStepCount,
+  Output,
+} from "ai";
 
 export const maxDuration = 60;
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
@@ -27,7 +34,7 @@ import { walutyTool } from "@/lib/currency-tool";
 import { createDiagnosticsTool } from "@/lib/diagnostics-tool";
 import { swietaTool } from "@/lib/holidays-tool";
 import { createImageTool, generateBrandedImage } from "@/lib/image-tool";
-import { notatkiTool } from "@/lib/notes-tool";
+import { createNotatkiTool } from "@/lib/notes-tool";
 import { createSearchKnowledgeTool } from "@/lib/knowledge-tool";
 import { wycenaZajecTool } from "@/lib/pricing-tool";
 import { formatProfileForInstructions, getProfile } from "@/lib/profile";
@@ -39,6 +46,17 @@ import {
   MAX_MESSAGE_LENGTH,
 } from "@/lib/request-guard";
 import { kalendarzFeriiIWakacjiTool } from "@/lib/school-holidays-tool";
+import {
+  BLOCKED_OUTPUT_MESSAGE,
+  checkOutputSafety,
+  validateChatInput,
+} from "@/lib/security-rules";
+import {
+  checkAndRecordApiUsage,
+  extractTokenUsage,
+  finalizeApiUsage,
+  logSecurityEvent,
+} from "@/lib/security-store";
 import { getAuthenticatedSupabaseContext, isPublicSupabaseConfigured } from "@/lib/supabase/server";
 import { ANALYSIS_INSTRUCTIONS, CHAT_INSTRUCTIONS } from "@/lib/system-prompt";
 import { czasTool } from "@/lib/time-tool";
@@ -141,6 +159,32 @@ export async function POST(req: Request) {
 
   const mode = (rawBody as { mode?: unknown }).mode;
   const openrouter = createOpenRouter({ apiKey });
+  const userCtx = { userId: auth.user.id, userEmail: auth.user.email ?? null };
+
+  // Limit wywołań (godzinowy i dzienny tokenów) sprawdzamy PRZED walidacją treści i wywołaniem modelu,
+  // aby wielokrotne odrzucone próby nadal zliczały się do limitu godzinowego.
+  let usageId: number | null = null;
+  if (mode === "analyze" || mode === "chat" || mode === "image") {
+    const limitCheck = await checkAndRecordApiUsage({
+      userId: auth.user.id,
+      userEmail: auth.user.email ?? null,
+      endpoint: `/api/agent:${mode}`,
+      model: mode === "image" ? "image" : model,
+    });
+    if (!limitCheck.allowed) {
+      if (mode === "chat") {
+        return new Response(limitCheck.message, {
+          status: limitCheck.status,
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+        });
+      }
+      return Response.json(
+        { ok: false, error: { code: limitCheck.code, message: limitCheck.message } },
+        { status: limitCheck.status },
+      );
+    }
+    usageId = limitCheck.usageId;
+  }
 
   if (mode === "analyze") {
     const parsed = agentAnalyzeRequestSchema.safeParse(rawBody);
@@ -165,6 +209,21 @@ export async function POST(req: Request) {
       });
     }
 
+    const inputCheck = validateChatInput(message);
+    if (!inputCheck.ok) {
+      await logSecurityEvent({
+        userId: auth.user.id,
+        userEmail: auth.user.email ?? null,
+        kind: "odrzucone wejście",
+        reason: inputCheck.reason,
+      });
+      return failJson({
+        code: "bad_request",
+        status: 400,
+        message: inputCheck.userMessage,
+      });
+    }
+
     try {
       const result = await generateText({
         model: openrouter(model),
@@ -181,11 +240,33 @@ export async function POST(req: Request) {
         abortSignal: AbortSignal.timeout(ANALYZE_TIMEOUT_MS),
       });
 
+      if (usageId !== null) {
+        await finalizeApiUsage(usageId, {
+          model: result.finalStep?.response?.modelId ?? model,
+          ...extractTokenUsage(result.totalUsage),
+        });
+      }
+
       const checked = extractAnalysis(result);
       if (!checked.ok) {
         console.error("Analiza (/api/agent): wynik odrzucony:", checked.failure.message);
         return failJson(checked.failure);
       }
+
+      const outputSafety = checkOutputSafety(checked.data.draft);
+      if (!outputSafety.safe) {
+        await logSecurityEvent({
+          userId: auth.user.id,
+          userEmail: auth.user.email ?? null,
+          kind: "zatrzymana odpowiedź",
+          reason: outputSafety.reason,
+        });
+        return Response.json({
+          ok: true,
+          result: { ...checked.data, draft: BLOCKED_OUTPUT_MESSAGE },
+        });
+      }
+
       return Response.json({ ok: true, result: checked.data });
     } catch (error) {
       console.error("Błąd analizy (/api/agent):", error);
@@ -225,7 +306,53 @@ export async function POST(req: Request) {
     }
 
     const typedMessages = messages as ChatMessage[];
-    const lastUserMessage = [...typedMessages].reverse().find((m) => m.role === "user");
+    let lastUserIdx = -1;
+    for (let i = typedMessages.length - 1; i >= 0; i -= 1) {
+      if (typedMessages[i]?.role === "user") {
+        lastUserIdx = i;
+        break;
+      }
+    }
+    const lastUserMessage = lastUserIdx >= 0 ? typedMessages[lastUserIdx] : undefined;
+
+    const extractRawUserText = (msg: ChatMessage | undefined): string => {
+      if (!msg || !Array.isArray(msg.parts)) return "";
+      return msg.parts
+        .filter((p): p is { type: "text"; text: string } => p.type === "text" && typeof p.text === "string")
+        .map((p) => p.text)
+        .join("\n")
+        .trim();
+    };
+    const hasFilePart = (msg: ChatMessage | undefined): boolean => {
+      if (!msg || !Array.isArray(msg.parts)) return false;
+      return msg.parts.some((p) => p.type === "file");
+    };
+
+    const lastUserRawText = extractRawUserText(lastUserMessage);
+    if (lastUserRawText.length > 0 || !hasFilePart(lastUserMessage)) {
+      const inputCheck = validateChatInput(lastUserRawText);
+      if (!inputCheck.ok) {
+        await logSecurityEvent({
+          userId: auth.user.id,
+          userEmail: auth.user.email ?? null,
+          kind: "odrzucone wejście",
+          reason: inputCheck.reason,
+        });
+        return new Response(inputCheck.userMessage, {
+          status: 400,
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+        });
+      }
+    }
+
+    // Pomijamy wcześniejsze wiadomości użytkownika odrzucone przez filtr, aby nie blokowały kolejnych pytań.
+    const sanitizedMessages = typedMessages.filter((msg, idx) => {
+      if (msg.role !== "user" || idx === lastUserIdx) return true;
+      const text = extractRawUserText(msg);
+      if (!text) return hasFilePart(msg);
+      return validateChatInput(text).ok;
+    });
+
     const lastUserContent = lastUserMessage
       ? extractPersistableContent(
           lastUserMessage as unknown as { parts?: ReadonlyArray<Record<string, unknown>> },
@@ -268,12 +395,12 @@ export async function POST(req: Request) {
       wikipedia: wikipediaTool,
       kalkulator: kalkulatorTool,
       czas: czasTool,
-      notatki: notatkiTool,
+      notatki: createNotatkiTool(supabase, userCtx),
       katalogKsiazek: katalogKsiazekTool,
       wycenaZajec: wycenaZajecTool,
       kalendarzFeriiIWakacji: kalendarzFeriiIWakacjiTool,
       wygenerujObraz: createImageTool(apiKey),
-      zapiszProfil: createZapiszProfilTool(supabase),
+      zapiszProfil: createZapiszProfilTool(supabase, userCtx),
       searchKnowledge: createSearchKnowledgeTool(supabase),
       webSearch: openrouter.tools.webSearch({ maxResults: 3, engine: "native" }),
     };
@@ -300,114 +427,195 @@ export async function POST(req: Request) {
       : CHAT_INSTRUCTIONS;
 
     const startedAt = Date.now();
-    const modelMessages = await convertToModelMessages(typedMessages, { tools });
+    const modelMessages = await convertToModelMessages(sanitizedMessages, { tools });
 
-    const result = streamText({
-      model: openrouter(model),
-      messages: modelMessages,
-      instructions: instructionsWithProfile,
-      tools,
-      stopWhen: [
-        isStepCount(MAX_CHAT_STEPS),
-        ({ steps }) =>
-          steps.reduce((sum, step) => sum + step.toolCalls.length, 0) >= MAX_TOOL_CALLS,
-      ],
-      abortSignal: AbortSignal.any([req.signal, AbortSignal.timeout(CHAT_TIMEOUT_MS)]),
-    });
+    // Zbieramy pełną odpowiedź przez generateText, aby filtr wyjścia sprawdził całość
+    // ZANIM jakikolwiek znak trafi do przeglądarki lub do bazy danych.
+    let result;
+    try {
+      result = await generateText({
+        model: openrouter(model),
+        messages: modelMessages,
+        instructions: instructionsWithProfile,
+        tools,
+        stopWhen: [
+          isStepCount(MAX_CHAT_STEPS),
+          ({ steps }) =>
+            steps.reduce((sum, step) => sum + step.toolCalls.length, 0) >= MAX_TOOL_CALLS,
+        ],
+        abortSignal: AbortSignal.any([req.signal, AbortSignal.timeout(CHAT_TIMEOUT_MS)]),
+      });
+    } catch (error) {
+      console.error("Błąd agenta (/api/agent):", error);
+      if (error instanceof Error && error.name === "TimeoutError") {
+        return new Response(
+          "Przekroczono limit czasu 60 sekund na zadanie. Spróbuj zawęzić pytanie.",
+          { status: 504, headers: { "Content-Type": "text/plain; charset=utf-8" } },
+        );
+      }
+      return new Response(
+        "Model nie odpowiedział. Sprawdź klucz, nazwę modelu i środki na koncie OpenRouter.",
+        { status: 502, headers: { "Content-Type": "text/plain; charset=utf-8" } },
+      );
+    }
 
-    let stepCount = 0;
-    let toolCallCount = 0;
-    let lastFinishReason: string | undefined;
-    let hasText = false;
+    const resolvedModelId = result.finalStep?.response?.modelId ?? model;
+    if (usageId !== null) {
+      await finalizeApiUsage(usageId, {
+        model: resolvedModelId,
+        ...extractTokenUsage(result.totalUsage),
+      });
+    }
 
-    return result.toUIMessageStreamResponse<ChatMessage>({
-      originalMessages: typedMessages,
-      sendSources: true,
-      messageMetadata: ({ part }) => {
-        if (part.type === "start") {
-          return activeConversationId !== undefined
-            ? { conversationId: activeConversationId }
-            : undefined;
-        }
-        if (part.type === "text-delta" && part.text.length > 0) {
-          hasText = true;
-          return undefined;
-        }
-        if (part.type === "tool-call") {
-          toolCallCount += 1;
-          return undefined;
-        }
-        if (part.type === "finish-step") {
-          stepCount += 1;
-          lastFinishReason = part.finishReason;
-          if (!part.response.modelId && activeConversationId === undefined) return undefined;
-          return {
-            ...(activeConversationId !== undefined ? { conversationId: activeConversationId } : {}),
-            ...(part.response.modelId ? { modelId: part.response.modelId } : {}),
-          };
-        }
-        if (part.type === "finish") {
-          const durationMs = Date.now() - startedAt;
-          let stopReason: AgentStopReason | undefined;
-          if (toolCallCount >= MAX_TOOL_CALLS && (lastFinishReason === "tool-calls" || !hasText)) {
-            stopReason = "tool_limit";
-          } else if (stepCount >= MAX_CHAT_STEPS && (lastFinishReason === "tool-calls" || !hasText)) {
-            stopReason = "step_limit";
-          }
-          return {
-            ...(activeConversationId !== undefined ? { conversationId: activeConversationId } : {}),
-            retrievedAt: new Date().toISOString(),
-            stepCount,
-            toolCallCount,
-            durationMs,
-            maxSteps: MAX_CHAT_STEPS,
-            ...(stopReason ? { stopReason } : {}),
-          };
-        }
-        return undefined;
-      },
-      onEnd: async ({ responseMessage }) => {
-        if (activeConversationId === undefined || !isPublicSupabaseConfigured()) return;
+    const stepCount = result.steps.length;
+    const toolCallCount = result.steps.reduce((sum, step) => sum + step.toolCalls.length, 0);
+    const durationMs = Date.now() - startedAt;
+    const lastFinishReason = result.finishReason;
+    const rawText = result.text ?? "";
+    const hasText = rawText.length > 0;
 
-        const assistantContent = responseMessage
-          ? extractPersistableContent(
-              responseMessage as unknown as { parts?: ReadonlyArray<Record<string, unknown>> },
-            )
-          : "";
+    let stopReason: AgentStopReason | undefined;
+    if (toolCallCount >= MAX_TOOL_CALLS && (lastFinishReason === "tool-calls" || !hasText)) {
+      stopReason = "tool_limit";
+    } else if (stepCount >= MAX_CHAT_STEPS && (lastFinishReason === "tool-calls" || !hasText)) {
+      stopReason = "step_limit";
+    }
 
+    const finishMetadata = {
+      ...(activeConversationId !== undefined ? { conversationId: activeConversationId } : {}),
+      modelId: resolvedModelId,
+      retrievedAt: new Date().toISOString(),
+      stepCount,
+      toolCallCount,
+      durationMs,
+      maxSteps: MAX_CHAT_STEPS,
+      ...(stopReason ? { stopReason } : {}),
+    };
+
+    const outputSafety = checkOutputSafety(rawText);
+    if (!outputSafety.safe) {
+      await logSecurityEvent({
+        userId: auth.user.id,
+        userEmail: auth.user.email ?? null,
+        kind: "zatrzymana odpowiedź",
+        reason: outputSafety.reason,
+      });
+
+      if (activeConversationId !== undefined && isPublicSupabaseConfigured()) {
         try {
           await saveTurnMessages(
             {
               conversationId: activeConversationId,
               userContent: lastUserContent,
-              assistantContent,
+              assistantContent: BLOCKED_OUTPUT_MESSAGE,
             },
             supabase,
           );
         } catch (dbError) {
-          console.error("Błąd zapisu wiadomości w Supabase:", dbError);
-          return;
+          console.error("Błąd zapisu zablokowanej wiadomości w Supabase:", dbError);
         }
+      }
 
-        if (isNewConversation && assistantContent) {
+      return createUIMessageStreamResponse({
+        stream: createUIMessageStream<ChatMessage>({
+          execute: ({ writer }) => {
+            writer.write({
+              type: "start",
+              messageMetadata:
+                activeConversationId !== undefined ? { conversationId: activeConversationId } : undefined,
+            });
+            writer.write({ type: "text-start", id: "blocked-output-0" });
+            writer.write({ type: "text-delta", id: "blocked-output-0", delta: BLOCKED_OUTPUT_MESSAGE });
+            writer.write({ type: "text-end", id: "blocked-output-0" });
+            writer.write({
+              type: "finish",
+              finishReason: "stop",
+              messageMetadata: finishMetadata,
+            });
+          },
+        }),
+      });
+    }
+
+    if (activeConversationId !== undefined && isPublicSupabaseConfigured()) {
+      try {
+        await saveTurnMessages(
+          {
+            conversationId: activeConversationId,
+            userContent: lastUserContent,
+            assistantContent: rawText,
+          },
+          supabase,
+        );
+        if (isNewConversation && rawText) {
           const aiTitle = await generateConversationTitle({
             openrouter,
             model,
             userText: lastUserContent,
-            assistantText: assistantContent,
+            assistantText: rawText,
           });
           if (aiTitle) {
             await updateConversationTitle(activeConversationId, aiTitle, supabase);
           }
         }
-      },
-      onError: (error) => {
-        console.error("Błąd agenta (/api/agent):", error);
-        if (error instanceof Error && error.name === "TimeoutError") {
-          return "Przekroczono limit czasu 60 sekund na zadanie. Spróbuj zawęzić pytanie.";
-        }
-        return "Model nie odpowiedział. Sprawdź klucz, nazwę modelu i środki na koncie OpenRouter.";
-      },
+      } catch (dbError) {
+        console.error("Błąd zapisu wiadomości w Supabase:", dbError);
+      }
+    }
+
+    const completedResult = result;
+    return createUIMessageStreamResponse({
+      stream: createUIMessageStream<ChatMessage>({
+        execute: ({ writer }) => {
+          writer.write({
+            type: "start",
+            messageMetadata:
+              activeConversationId !== undefined ? { conversationId: activeConversationId } : undefined,
+          });
+
+          for (const step of completedResult.steps) {
+            writer.write({ type: "start-step" });
+            for (const tc of step.toolCalls) {
+              writer.write({
+                type: "tool-input-available",
+                toolCallId: tc.toolCallId,
+                toolName: tc.toolName,
+                input: tc.input,
+              });
+            }
+            for (const tr of step.toolResults) {
+              writer.write({
+                type: "tool-output-available",
+                toolCallId: tr.toolCallId,
+                output: tr.output,
+              });
+            }
+            for (const src of step.sources) {
+              if (src.sourceType === "url") {
+                writer.write({
+                  type: "source-url",
+                  sourceId: src.id,
+                  url: src.url,
+                  title: src.title,
+                });
+              }
+            }
+            writer.write({ type: "finish-step" });
+          }
+
+          if (rawText.length > 0) {
+            writer.write({ type: "text-start", id: "assistant-text-0" });
+            writer.write({ type: "text-delta", id: "assistant-text-0", delta: rawText });
+            writer.write({ type: "text-end", id: "assistant-text-0" });
+          }
+
+          writer.write({
+            type: "finish",
+            finishReason: completedResult.finishReason,
+            messageMetadata: finishMetadata,
+          });
+        },
+      }),
     });
   }
 
@@ -450,7 +658,28 @@ export async function POST(req: Request) {
       }
     }
 
+    const imageInputCheck = validateChatInput(parsed.data.prompt);
+    if (!imageInputCheck.ok) {
+      await logSecurityEvent({
+        userId: auth.user.id,
+        userEmail: auth.user.email ?? null,
+        kind: "odrzucone wejście",
+        reason: imageInputCheck.reason,
+      });
+      return Response.json(
+        { ok: false, error: { code: "bad_request", message: imageInputCheck.userMessage } },
+        { status: 400 },
+      );
+    }
+
     const generated = await generateBrandedImage({ apiKey, prompt: parsed.data.prompt });
+    if (usageId !== null) {
+      await finalizeApiUsage(usageId, {
+        model: generated.ok ? generated.modelId : "image",
+        inputTokens: 0,
+        outputTokens: 0,
+      });
+    }
     if (!generated.ok) {
       return Response.json({ ok: false, error: { message: generated.blad } }, { status: generated.status });
     }
