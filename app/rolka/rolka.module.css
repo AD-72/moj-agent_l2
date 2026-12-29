@@ -1,0 +1,250 @@
+.stage {
+  position: relative;
+  z-index: 2;
+  min-height: 100dvh;
+  width: 100%;
+  padding: 20px 16px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+}
+
+.rolkaTopRight {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 10;
+}
+
+.frame {
+  position: relative;
+  aspect-ratio: 9 / 16;
+  height: min(82dvh, 780px);
+  max-width: calc(100vw - 32px);
+  width: auto;
+  border-radius: 28px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background-color: var(--background);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 15% 10%, rgba(180, 83, 9, 0.14), transparent 70%),
+    radial-gradient(ellipse 75% 55% at 88% 88%, rgba(30, 58, 138, 0.16), transparent 72%),
+    linear-gradient(to right, rgba(30, 58, 138, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 58, 138, 0.055) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+  box-shadow: 0 24px 60px rgba(22, 26, 36, 0.18);
+  cursor: pointer;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 34px 28px;
+}
+
+.frameTopAccent {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 6px;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+}
+
+.slide {
+  position: absolute;
+  inset: 34px 28px 46px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 18px;
+  opacity: 0;
+  transform: translate3d(0, 22px, 0);
+  pointer-events: none;
+}
+
+/* 0–3 s: Problem odbiorcy */
+.slideProblem {
+  animation: rlProblem 15s linear 1 forwards;
+}
+
+/* 3–10 s: Trzy rzeczy (3.0–5.33 s, 5.33–7.66 s, 7.66–10.0 s) */
+.slideCap1 {
+  animation: rlCap1 15s linear 1 forwards;
+}
+
+.slideCap2 {
+  animation: rlCap2 15s linear 1 forwards;
+}
+
+.slideCap3 {
+  animation: rlCap3 15s linear 1 forwards;
+}
+
+/* 10–15 s: Plansza końcowa (zatrzymuje się na ostatniej klatce) */
+.slideOutro {
+  align-items: center;
+  text-align: center;
+  animation: rlOutro 15s linear 1 forwards;
+}
+
+@keyframes rlProblem {
+  0% { opacity: 0; transform: translate3d(0, 24px, 0); }
+  3% { opacity: 1; transform: translate3d(0, 0, 0); }
+  17.5% { opacity: 1; transform: translate3d(0, 0, 0); }
+  20% { opacity: 0; transform: translate3d(0, -18px, 0); }
+  100% { opacity: 0; transform: translate3d(0, -18px, 0); }
+}
+
+@keyframes rlCap1 {
+  0%, 19.5% { opacity: 0; transform: translate3d(0, 24px, 0); }
+  22.5%, 33% { opacity: 1; transform: translate3d(0, 0, 0); }
+  35.5%, 100% { opacity: 0; transform: translate3d(0, -18px, 0); }
+}
+
+@keyframes rlCap2 {
+  0%, 35% { opacity: 0; transform: translate3d(0, 24px, 0); }
+  38%, 48.5% { opacity: 1; transform: translate3d(0, 0, 0); }
+  51%, 100% { opacity: 0; transform: translate3d(0, -18px, 0); }
+}
+
+@keyframes rlCap3 {
+  0%, 50.5% { opacity: 0; transform: translate3d(0, 24px, 0); }
+  53.5%, 64% { opacity: 1; transform: translate3d(0, 0, 0); }
+  66.6%, 100% { opacity: 0; transform: translate3d(0, -18px, 0); }
+}
+
+@keyframes rlOutro {
+  0%, 66% { opacity: 0; transform: translate3d(0, 20px, 0) scale(0.97); }
+  70%, 100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.kicker {
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.headline {
+  margin: 0;
+  font-family: var(--font-lora), Georgia, serif;
+  font-size: clamp(1.55rem, 4.4vh, 2.25rem);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+.subline {
+  margin: 0;
+  font-size: clamp(0.98rem, 2.2vh, 1.12rem);
+  line-height: 1.52;
+  color: var(--muted);
+}
+
+.featureBadge {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.outroLogo {
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+  object-fit: cover;
+  box-shadow: 0 10px 26px rgba(22, 26, 36, 0.12);
+}
+
+.outroName {
+  margin: 0;
+  font-family: var(--font-lora), Georgia, serif;
+  font-size: clamp(1.45rem, 3.8vh, 1.95rem);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--foreground);
+}
+
+.outroTagline {
+  margin: 0;
+  font-size: clamp(0.98rem, 2.2vh, 1.12rem);
+  line-height: 1.48;
+  color: var(--muted);
+}
+
+.outroUrl {
+  display: inline-flex;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.progressTrack {
+  position: absolute;
+  inset: auto 24px 20px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border-strong) 75%, transparent);
+  overflow: hidden;
+}
+
+.progressBar {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  animation: rlProgress 15s linear 1 forwards;
+}
+
+@keyframes rlProgress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.hint {
+  margin: 0;
+  padding-inline: 16px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+@media (max-width: 520px) {
+  .hintDesktopOnly {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slideProblem,
+  .slideCap1,
+  .slideCap2,
+  .slideCap3 {
+    display: none;
+  }
+
+  .slideOutro {
+    opacity: 1;
+    transform: none;
+    animation: none;
+  }
+
+  .progressBar {
+    animation: none;
+    transform: scaleX(1);
+  }
+}

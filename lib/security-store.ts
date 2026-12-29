@@ -6,7 +6,9 @@ export type SecurityEventKind =
   | "zatrzymana odpowiedź"
   | "limit godzinowy"
   | "limit dzienny"
-  | "brak dostępu";
+  | "brak dostępu"
+  | "blokada konta"
+  | "odblokowanie konta";
 
 const DEFAULT_HOURLY_RATE_LIMIT = 50;
 const DEFAULT_DAILY_TOKEN_LIMIT = 10_000;
@@ -106,6 +108,22 @@ export function formatWarsawDateTime(iso: string): string {
     minute: "2-digit",
     second: "2-digit",
   }).format(date);
+}
+
+export function getWarsawDayIso(date: Date = new Date()): string {
+  const p = getDatePartsInTz(date, WARSAW_TZ);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
+}
+
+export function getWarsawDayStartUtcIso(daysAgo = 0, now: Date = new Date()): string {
+  const p = getDatePartsInTz(now, WARSAW_TZ);
+  const targetCalendar = new Date(Date.UTC(p.year, p.month - 1, p.day - daysAgo));
+  return warsawMidnightToUtc(
+    targetCalendar.getUTCFullYear(),
+    targetCalendar.getUTCMonth() + 1,
+    targetCalendar.getUTCDate(),
+  ).toISOString();
 }
 
 export function getWarsawDayWindow(now: Date = new Date()): WarsawDayWindow {
@@ -271,8 +289,8 @@ export type ApiUsageCheckResult =
   | { allowed: true; usageId: number }
   | {
       allowed: false;
-      status: 429 | 503;
-      code: "rate_limit" | "daily_token_limit" | "limit_unavailable";
+      status: 403 | 429 | 503;
+      code: "account_banned" | "rate_limit" | "daily_token_limit" | "limit_unavailable";
       message: string;
     };
 
@@ -303,6 +321,20 @@ export async function checkAndRecordApiUsage(params: {
 
   try {
     const supabase = getSupabaseClient();
+
+    // 0. Natychmiastowe sprawdzenie blokady konta (działa od razu, nawet przy ważnym ciasteczku sesji).
+    const { data: userLookup, error: userErr } = await supabase.auth.admin.getUserById(params.userId);
+    if (!userErr && userLookup?.user) {
+      const bannedUntil = (userLookup.user as { banned_until?: string | null }).banned_until;
+      if (bannedUntil && Date.parse(bannedUntil) > nowMs) {
+        return {
+          allowed: false,
+          status: 403,
+          code: "account_banned",
+          message: "Twoje konto zostało zablokowane przez administratora.",
+        };
+      }
+    }
 
     // 1. Limit godzinowy
     const { data: recentRows, error: hourlyErr } = await supabase
@@ -432,6 +464,7 @@ export async function checkAndRecordApiUsage(params: {
 export async function finalizeApiUsage(
   usageId: number,
   usage: {
+    endpoint?: string;
     model?: string | null;
     inputTokens?: number;
     outputTokens?: number;
@@ -445,6 +478,9 @@ export async function finalizeApiUsage(
       input_tokens: Math.max(0, Math.round(usage.inputTokens ?? 0)),
       output_tokens: Math.max(0, Math.round(usage.outputTokens ?? 0)),
     };
+    if (usage.endpoint) {
+      updatePayload.endpoint = usage.endpoint;
+    }
     if (usage.model) {
       updatePayload.model = usage.model;
     }

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { sanitizeNextPath, translateAuthError } from "@/lib/auth-redirect";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
@@ -11,16 +12,18 @@ type AuthMode = "login" | "register";
 
 interface LoginClientProps {
   nextPath: string;
+  initialMode?: AuthMode;
   configured: boolean;
   initialError?: string | null;
 }
 
 export default function LoginClient({
   nextPath,
+  initialMode = "login",
   configured,
   initialError = null,
 }: LoginClientProps) {
-  const [mode, setMode] = useState<AuthMode>("login");
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
@@ -145,6 +148,9 @@ export default function LoginClient({
 
   return (
     <section className={styles.loginCard} aria-label="Logowanie do asystenta biura">
+      <Link href="/" className={styles.backHomeLink}>
+        ← Strona powitalna
+      </Link>
       <div className={styles.header}>
         <div className={styles.sidebarBrandRow}>
           <img

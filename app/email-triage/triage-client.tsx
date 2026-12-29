@@ -108,7 +108,7 @@ export default function TriageClient({ userDisplay = null }: TriageClientProps) 
         const message =
           body && "error" in body && body.error?.message
             ? body.error.message
-            : `Nie udało się posortować wiadomości (HTTP ${res.status}).`;
+            : "Nie udało się posortować wiadomości. Spróbuj ponownie za chwilę.";
         setError(message);
         return;
       }
@@ -231,6 +231,15 @@ export default function TriageClient({ userDisplay = null }: TriageClientProps) 
           <p className={styles.error} role="alert">
             {error}
           </p>
+        )}
+
+        {!summary && !busy && !error && (
+          <div className={styles.historyEmpty}>
+            <p>
+              Wklej kilka wiadomości oddzielonych linią z trzema myślnikami (<code>---</code>)
+              albo użyj przykładowych maili, a potem kliknij „Posortuj”.
+            </p>
+          </div>
         )}
 
         {summary && displayedItems && (

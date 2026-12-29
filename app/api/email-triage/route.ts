@@ -285,7 +285,12 @@ export async function POST(req: Request) {
 
   const totalInputTokens = outcomes.reduce((sum, item) => sum + item.inputTokens, 0);
   const totalOutputTokens = outcomes.reduce((sum, item) => sum + item.outputTokens, 0);
+  const salesEmailsCount = outcomes.filter(
+    (item) => item.card.ok && item.card.data.kategoria === "oferta i ceny",
+  ).length;
   await finalizeApiUsage(limitCheck.usageId, {
+    endpoint:
+      salesEmailsCount > 0 ? `/api/email-triage|zapytanie_o_zajecia:${salesEmailsCount}` : undefined,
     model: process.env.OPENROUTER_MODEL ?? null,
     inputTokens: totalInputTokens,
     outputTokens: totalOutputTokens,

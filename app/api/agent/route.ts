@@ -253,6 +253,14 @@ export async function POST(req: Request) {
         return failJson(checked.failure);
       }
 
+      if (usageId !== null && checked.data.category === "sales") {
+        await finalizeApiUsage(usageId, {
+          endpoint: "/api/agent:analyze|zapytanie_o_zajecia",
+          model: result.finalStep?.response?.modelId ?? model,
+          ...extractTokenUsage(result.totalUsage),
+        });
+      }
+
       const outputSafety = checkOutputSafety(checked.data.draft);
       if (!outputSafety.safe) {
         await logSecurityEvent({
@@ -460,8 +468,27 @@ export async function POST(req: Request) {
     }
 
     const resolvedModelId = result.finalStep?.response?.modelId ?? model;
+    let chatUsageEndpoint: string | undefined;
+    const pricingCall = result.steps
+      .flatMap((step) => step.toolCalls)
+      .find((tc) => tc.toolName === "wycenaZajec");
+    if (pricingCall) {
+      const rawKind =
+        typeof pricingCall.input === "object" && pricingCall.input !== null
+          ? (pricingCall.input as { rodzaj?: unknown }).rodzaj
+          : undefined;
+      const safeKind =
+        rawKind === "korepetycyjne" ||
+        rawKind === "egzaminacyjne" ||
+        rawKind === "konkursowe"
+          ? rawKind
+          : "inne";
+      chatUsageEndpoint = `/api/agent:chat|zapytanie_o_zajecia:${safeKind}`;
+    }
+
     if (usageId !== null) {
       await finalizeApiUsage(usageId, {
+        endpoint: chatUsageEndpoint,
         model: resolvedModelId,
         ...extractTokenUsage(result.totalUsage),
       });

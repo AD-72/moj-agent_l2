@@ -87,7 +87,10 @@ export default function Workspace({
       </div>
       <div className={styles.panel} hidden={mode !== "analysis"}>
         <div className={styles.chatTopBar}>
-          <h2 className={styles.topBarTitle}>Analiza wiadomości</h2>
+          <div>
+            <h1 className={styles.topBarTitle}>Analiza wiadomości</h1>
+            <p className={styles.topBarSub}>Kategoria, priorytet i szkic odpowiedzi w ustalonych polach</p>
+          </div>
         </div>
         <Analyzer />
       </div>

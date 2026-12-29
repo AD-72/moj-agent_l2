@@ -18,5 +18,6 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 1. Nie wolno trzymać prywatnych danych użytkowników (w tym notatek agenta) w pamięci serwera (`globalThis` / tablice RAM).
 2. Prywatne notatki są zapisywane i czytane wyłącznie w tabeli `public.notes` w Supabase (z włączonym RLS `tylko wlasne notatki`), połączeniem zalogowanej osoby (`lib/supabase/server.ts`) — nigdy kluczem secret. O tym, czyje to notatki, decyduje wyłącznie sesja zweryfikowana po stronie serwera.
 3. Tabele `public.api_usage` i `public.security_events` korzystają z serwerowego połączenia z kluczem secret (`lib/supabase.ts`) wyłącznie po wcześniejszym zweryfikowaniu sesji zalogowanej osoby (lub uprawnień administratora `ADMIN_EMAILS` w panelu `/admin/security` i `/api/admin/security`). W `security_events` nigdy nie wolno zapisywać treści rozmów ani odrzuconych wiadomości użytkownika.
+4. Panel administratora (`/admin/dashboard`, `/admin/users` i powiązane endpointy `/api/admin/*`) — wyłącznie po weryfikacji sesji i listy `ADMIN_EMAILS` — może pobierać kluczem secret zanonimizowane metadane `id, user_id, created_at` z `public.conversations` do agregacji liczb (nigdy `title` ani `messages`) oraz zarządzać blokadą kont przez Supabase Auth Admin API (`listUsers`, `getUserById`, `updateUserById`), bez usuwania kont i bez podglądu treści rozmów.
 
 

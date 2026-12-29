@@ -23,11 +23,37 @@ const nunito = Nunito({
   subsets: ["latin", "latin-ext"],
 });
 
+function resolveMetadataBase(): URL {
+  const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (raw) {
+    try {
+      return new URL(raw);
+    } catch {
+      // nieprawidłowy adres — używamy bezpiecznego fallbacku
+    }
+  }
+  return new URL("http://localhost:3000");
+}
+
+const APP_TITLE = "Asystent Pracowni z Oknem na Świat — odpowiedzi, plan tygodnia i briefing edukacyjny";
+const APP_DESCRIPTION =
+  "Gotowe szkice odpowiedzi z bazą wiedzy, uporządkowany plan tygodnia z Kalendarza Google i poranny briefing edukacyjny dla biura i nauczycieli.";
+
 export const metadata: Metadata = {
-  title: "Pracownia z Oknem na Świat — Asystent",
-  description: "Asystent biura Pracowni z Oknem na Świat: czat z narzędziami, obrazy i analiza wiadomości.",
-  icons: {
-    icon: "/logo-pracownia.png",
+  metadataBase: resolveMetadataBase(),
+  title: APP_TITLE,
+  description: APP_DESCRIPTION,
+  openGraph: {
+    type: "website",
+    locale: "pl_PL",
+    siteName: "Asystent Pracowni z Oknem na Świat",
+    title: APP_TITLE,
+    description: APP_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: APP_TITLE,
+    description: APP_DESCRIPTION,
   },
 };
 

@@ -358,15 +358,15 @@ export default function AppShell({
             </Link>
             {isAdmin && (
               <Link
-                href="/admin/security"
-                aria-current={pathname === "/admin/security" ? "page" : undefined}
+                href="/admin/dashboard"
+                aria-current={pathname.startsWith("/admin") ? "page" : undefined}
                 className={
-                  pathname === "/admin/security" ? styles.sidebarItemActive : styles.sidebarItem
+                  pathname.startsWith("/admin") ? styles.sidebarItemActive : styles.sidebarItem
                 }
                 onClick={closeMobile}
               >
                 <IconShield size={17} className={styles.navIcon} />
-                <span>Bezpieczeństwo</span>
+                <span>Panel</span>
               </Link>
             )}
           </nav>

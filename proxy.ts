@@ -21,6 +21,17 @@ export async function proxy(request: NextRequest) {
   const isApiRoute = pathname.startsWith("/api/");
   const isLoginPage = pathname === "/login";
   const isAuthCallback = pathname === "/auth/callback";
+  const isPublicPage = pathname === "/" || pathname === "/rolka";
+  const isPublicMetadataRoute =
+    pathname === "/icon" ||
+    pathname === "/apple-icon" ||
+    pathname === "/opengraph-image" ||
+    pathname === "/twitter-image" ||
+    pathname === "/manifest.webmanifest";
+
+  if (isPublicMetadataRoute) {
+    return NextResponse.next({ request });
+  }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
@@ -33,7 +44,7 @@ export async function proxy(request: NextRequest) {
 
   if (!url || !publishableKey) {
     if (isApiRoute) return response;
-    if (isLoginPage) return withNoStore(response);
+    if (isLoginPage || isPublicPage) return withNoStore(response);
     return withNoStore(NextResponse.redirect(new URL("/login", request.url)));
   }
 
@@ -74,6 +85,9 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!user) {
+    if (isPublicPage) {
+      return withNoStore(response);
+    }
     const safeNext = sanitizeNextPath(`${pathname}${search}`);
     const loginUrl = new URL("/login", request.url);
     if (safeNext !== "/") {
@@ -88,6 +102,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|icon|apple-icon|opengraph-image|twitter-image|manifest.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

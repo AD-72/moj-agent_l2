@@ -1,6 +1,22 @@
 :root {
   color-scheme: light;
   --app-font: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --text-xs: 0.78rem;
+  --text-sm: 0.88rem;
+  --text-base: 0.96rem;
+  --text-lg: 1.12rem;
+  --text-xl: 1.48rem;
+  --text-2xl: 1.78rem;
+  --control-h: 40px;
   --background: #f8f6f2;
   --surface: #ffffff;
   --surface-muted: #f1ede5;
@@ -32,7 +48,7 @@
     --surface-muted: #1b2438;
     --surface-elevated: rgba(20, 27, 43, 0.84);
     --foreground: #f1f5f9;
-    --muted: #a6b2c8;
+    --muted: #b2bfd4;
     --border: #28334d;
     --border-strong: #39486b;
     --primary: #2563eb;
@@ -305,8 +321,19 @@ a {
 
 button,
 input,
-textarea {
+textarea,
+select {
   font-family: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 /* Animowane tło: Opcja 3 — Konstelacje Wiedzy */

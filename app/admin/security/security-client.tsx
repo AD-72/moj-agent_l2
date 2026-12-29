@@ -5,6 +5,7 @@ import type { SecurityDashboardData } from "@/lib/security-store";
 import type { UserDisplayInfo } from "@/lib/user-display";
 import AppShell from "../../app-shell";
 import styles from "../../page.module.css";
+import AdminTabs from "../admin-tabs";
 
 interface SecurityClientProps {
   userEmail?: string | null;
@@ -48,7 +49,9 @@ export default function SecurityClient({
       } | null;
 
       if (!res.ok || !body?.ok || !body.data) {
-        setError(body?.error?.message ?? `Nie udało się odświeżyć danych (HTTP ${res.status}).`);
+        setError(
+          body?.error?.message ?? "Nie udało się odświeżyć logów bezpieczeństwa. Spróbuj ponownie.",
+        );
         return;
       }
       setData(body.data);
@@ -62,6 +65,7 @@ export default function SecurityClient({
   return (
     <AppShell userEmail={userEmail} userDisplay={userDisplay}>
       <div className={styles.securityWrap}>
+        <AdminTabs />
         <header className={styles.pageHeader}>
           <div className={styles.brand}>
             <h1 className={styles.title}>Panel bezpieczeństwa</h1>

@@ -1,12 +1,11 @@
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { sanitizeNextPath } from "@/lib/auth-redirect";
 import { isValidConversationId, type ChatMessage } from "@/lib/chat-types";
 import { loadConversation, loadLatestConversation } from "@/lib/conversations";
 import { getProfile } from "@/lib/profile";
 import { getAuthenticatedSupabaseContext, isPublicSupabaseConfigured } from "@/lib/supabase/server";
 import { extractUserDisplayInfo } from "@/lib/user-display";
+import LandingPage from "./landing-page";
 import styles from "./page.module.css";
 import Workspace from "./workspace";
 
@@ -31,12 +30,7 @@ async function Gate({ searchParams }: { searchParams: HomeSearchParams }) {
 
   const auth = await getAuthenticatedSupabaseContext();
   if (!auth) {
-    const query = new URLSearchParams();
-    if (rawC) query.set("c", rawC);
-    if (rawTab) query.set("tab", rawTab);
-    const qs = query.toString();
-    const safeNext = sanitizeNextPath(qs ? `/?${qs}` : "/");
-    redirect(safeNext === "/" ? "/login" : `/login?next=${encodeURIComponent(safeNext)}`);
+    return <LandingPage />;
   }
 
   const { supabase, user } = auth;

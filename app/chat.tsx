@@ -14,6 +14,7 @@ import { extractKnowledgeSources } from "@/lib/knowledge-chunking";
 import { buildGreetingText } from "@/lib/profile-shared";
 import { collectSources, formatRetrieved } from "@/lib/sources";
 import { extractToolSteps, summarizePartialToolOutputs } from "@/lib/tool-labels";
+import { PRODUCT_EXAMPLE_QUESTION } from "./landing-page";
 import styles from "./page.module.css";
 
 type PendingImage = {
@@ -443,7 +444,10 @@ export default function Chat({
   return (
     <>
       <div className={styles.chatTopBar}>
-        <h2 className={styles.topBarTitle}>Czat z agentem</h2>
+        <div>
+          <h1 className={styles.topBarTitle}>Czat z agentem</h1>
+          <p className={styles.topBarSub}>Wyceny, baza wiedzy ze źródłami, ferie i notatki biura</p>
+        </div>
         <span className={styles.statusPill}>
           {activeConversationId !== null ? "Zapisana w bazie" : "Nowa rozmowa"}
         </span>
@@ -457,6 +461,20 @@ export default function Chat({
               Zadaj pytanie o zajęcia, ceny, ferie, pogodę, wyślij zdjęcie albo wygeneruj grafikę w
               stylu Pracowni.
             </p>
+            <button
+              type="button"
+              className={styles.examplePromptCard}
+              disabled={busy}
+              onClick={() => {
+                clearError();
+                setClientError(null);
+                sendMessage({ text: PRODUCT_EXAMPLE_QUESTION });
+              }}
+            >
+              <span className={styles.examplePromptLabel}>Wypróbuj gotowy przykład</span>
+              <span className={styles.examplePromptText}>{PRODUCT_EXAMPLE_QUESTION}</span>
+              <span className={styles.examplePromptAction}>Kliknij, aby wysłać →</span>
+            </button>
           </div>
         )}
         {messages.map((message, index) => {

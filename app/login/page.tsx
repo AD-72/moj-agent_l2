@@ -8,6 +8,7 @@ import LoginClient from "./login-client";
 
 type LoginSearchParams = Promise<{
   next?: string | string[];
+  mode?: string | string[];
   authError?: string | string[];
   error?: string | string[];
 }>;
@@ -28,6 +29,9 @@ async function LoginGate({ searchParams }: { searchParams: LoginSearchParams }) 
   const rawNext = Array.isArray(resolvedParams.next)
     ? resolvedParams.next[0]
     : resolvedParams.next;
+  const rawMode = Array.isArray(resolvedParams.mode)
+    ? resolvedParams.mode[0]
+    : resolvedParams.mode;
   const rawAuthError = Array.isArray(resolvedParams.authError)
     ? resolvedParams.authError[0]
     : resolvedParams.authError;
@@ -35,6 +39,7 @@ async function LoginGate({ searchParams }: { searchParams: LoginSearchParams }) 
     ? resolvedParams.error[0]
     : resolvedParams.error;
   const nextPath = sanitizeNextPath(rawNext);
+  const initialMode = rawMode === "register" ? "register" : "login";
   const initialError = translateOAuthCallbackError(rawAuthError ?? rawError);
 
   const user = await getAuthenticatedUser();
@@ -45,6 +50,7 @@ async function LoginGate({ searchParams }: { searchParams: LoginSearchParams }) 
   return (
     <LoginClient
       nextPath={nextPath}
+      initialMode={initialMode}
       configured={isPublicSupabaseConfigured()}
       initialError={initialError}
     />

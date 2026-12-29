@@ -90,13 +90,15 @@ export default function DashboardClient({
 
       if (res.status === 429 || res.status === 503) {
         setSummaryLimitError(
-          body?.error?.message ?? `Przekroczono limit użycia (HTTP ${res.status}).`,
+          body?.error?.message ?? "Wykorzystano limit wywołań. Spróbuj ponownie później.",
         );
         return;
       }
 
       if (!res.ok || !body?.ok || !body.primary) {
-        setError(body?.error?.message ?? `Nie udało się pobrać danych (HTTP ${res.status}).`);
+        setError(
+          body?.error?.message ?? "Nie udało się pobrać danych dla tego miasta. Spróbuj ponownie.",
+        );
         return;
       }
 
@@ -269,6 +271,15 @@ export default function DashboardClient({
         <p className={styles.error} role="alert">
           {error}
         </p>
+      )}
+
+      {!loading && !data?.primary && !summaryLimitError && !error && (
+        <div className={styles.historyEmpty}>
+          <p>
+            Wpisz miasto i datę podróży, a następnie kliknij „Sprawdź”, aby zobaczyć pogodę,
+            walutę, święta, skrót z Wikipedii i czas na miejscu.
+          </p>
+        </div>
       )}
 
       {(loading || data?.primary) && (

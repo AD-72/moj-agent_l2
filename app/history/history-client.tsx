@@ -74,7 +74,7 @@ export default function HistoryClient({
       } | null;
 
       if (!res.ok || !data?.ok) {
-        setError(data?.error?.message ?? `Nie udało się usunąć rozmowy (HTTP ${res.status}).`);
+        setError(data?.error?.message ?? "Nie udało się usunąć rozmowy. Spróbuj ponownie za chwilę.");
         return;
       }
 

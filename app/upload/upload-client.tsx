@@ -110,7 +110,9 @@ export default function UploadClient({
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };
         } | null;
-        setError(body?.error?.message ?? `Nie udało się dodać dokumentu (HTTP ${res.status}).`);
+        setError(
+          body?.error?.message ?? "Nie udało się dodać dokumentu do bazy wiedzy. Spróbuj ponownie.",
+        );
         return;
       }
 
