@@ -33,7 +33,11 @@ const FAQ_ITEMS = [
   },
 ];
 
-export default function LandingPage() {
+interface LandingPageProps {
+  isLoggedIn?: boolean;
+}
+
+export default function LandingPage({ isLoggedIn = false }: LandingPageProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [motionReady, setMotionReady] = useState(false);
   const [typedLength, setTypedLength] = useState(PRODUCT_EXAMPLE_QUESTION.length);
@@ -144,8 +148,8 @@ export default function LandingPage() {
             <span className={styles.brandNameShort}>Pracownia</span>
           </Link>
           <div className={styles.navActions}>
-            <Link href="/login" className={styles.navLoginLink}>
-              Zaloguj się
+            <Link href={isLoggedIn ? "/" : "/login"} className={styles.navLoginLink}>
+              {isLoggedIn ? "Wróć do czatu" : "Zaloguj się"}
             </Link>
             <ThemeToggle />
           </div>
@@ -169,13 +173,18 @@ export default function LandingPage() {
                 uporządkowany tydzień z&nbsp;kalendarza i&nbsp;poranne informacje o&nbsp;edukacji.
               </p>
               <div className={styles.heroActions}>
-                <Link href="/login?mode=register" className={styles.primaryCta}>
-                  Zacznij za darmo
+                <Link
+                  href={isLoggedIn ? "/" : "/login?mode=register"}
+                  className={styles.primaryCta}
+                >
+                  {isLoggedIn ? "Przejdź do czatu" : "Zacznij za darmo"}
                   <span aria-hidden="true">→</span>
                 </Link>
-                <Link href="/login" className={styles.secondaryLink}>
-                  Mam już konto
-                </Link>
+                {!isLoggedIn && (
+                  <Link href="/login" className={styles.secondaryLink}>
+                    Mam już konto
+                  </Link>
+                )}
               </div>
             </div>
 
@@ -424,8 +433,11 @@ export default function LandingPage() {
                   Załóż bezpłatne konto i wypróbuj gotowy przykład w oknie rozmowy.
                 </p>
               </div>
-              <Link href="/login?mode=register" className={styles.primaryCta}>
-                Zacznij za darmo
+              <Link
+                href={isLoggedIn ? "/" : "/login?mode=register"}
+                className={styles.primaryCta}
+              >
+                {isLoggedIn ? "Przejdź do czatu" : "Zacznij za darmo"}
                 <span aria-hidden="true">→</span>
               </Link>
             </div>

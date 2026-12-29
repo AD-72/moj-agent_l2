@@ -21,7 +21,7 @@ export async function proxy(request: NextRequest) {
   const isApiRoute = pathname.startsWith("/api/");
   const isLoginPage = pathname === "/login";
   const isAuthCallback = pathname === "/auth/callback";
-  const isPublicPage = pathname === "/" || pathname === "/rolka";
+  const isPublicPage = pathname === "/" || pathname === "/rolka" || pathname === "/start";
   const isPublicMetadataRoute =
     pathname === "/icon" ||
     pathname === "/apple-icon" ||

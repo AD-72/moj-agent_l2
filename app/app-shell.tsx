@@ -356,6 +356,15 @@ export default function AppShell({
               <IconBriefing size={17} className={styles.navIcon} />
               <span>Briefingi</span>
             </Link>
+            <Link
+              href="/start"
+              aria-current={pathname === "/start" ? "page" : undefined}
+              className={pathname === "/start" ? styles.sidebarItemActive : styles.sidebarItem}
+              onClick={closeMobile}
+            >
+              <IconCompass size={17} className={styles.navIcon} />
+              <span>Strona powitalna</span>
+            </Link>
             {isAdmin && (
               <Link
                 href="/admin/dashboard"
