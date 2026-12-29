@@ -587,3 +587,44 @@ export async function generateAndSaveMorningBriefing(
     sources,
   };
 }
+
+export interface BriefingListItem {
+  id: string;
+  createdAt: string;
+  createdAtWarsaw: string;
+  content: string;
+  status: string;
+  triggerType: string;
+  eventId: string | null;
+}
+
+// Wywoływane wyłącznie na serwerze po sprawdzeniu, że użytkownik jest zalogowany (np. strona /briefings).
+export async function listRecentBriefings(limit = 20): Promise<BriefingListItem[]> {
+  if (!isSupabaseConfigured()) {
+    throw new Error(
+      "Brak konfiguracji Supabase (SUPABASE_URL / SUPABASE_SECRET_KEY) w pliku .env.local.",
+    );
+  }
+
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from("briefings")
+    .select("id, created_at, content, status, trigger_type, event_id")
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(limit);
+
+  if (error) {
+    throw new Error(`Nie udało się odczytać listy briefingów: ${error.message}`);
+  }
+
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    createdAt: row.created_at,
+    createdAtWarsaw: formatWarsawNow(new Date(row.created_at)),
+    content: row.content ?? "",
+    status: row.status ?? "ok",
+    triggerType: row.trigger_type ?? "ręcznie",
+    eventId: typeof row.event_id === "string" && row.event_id.trim() ? row.event_id.trim() : null,
+  }));
+}

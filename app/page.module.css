@@ -2756,3 +2756,180 @@
   font-size: 0.86rem;
   color: var(--muted);
 }
+
+.briefingFilterRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.briefingFilterBtn,
+.briefingFilterActive {
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.briefingFilterBtn:hover {
+  background: var(--surface-muted);
+}
+
+.briefingFilterActive {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast, #ffffff);
+}
+
+.briefingList {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.briefingCard {
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.briefingCardToggle {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+}
+
+.briefingCardToggle:hover {
+  background: var(--surface-muted);
+}
+
+.briefingCardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.briefingDate {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.briefingBadges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.briefingBadgeCron,
+.briefingBadgeManual,
+.briefingBadgeWebhook,
+.briefingStatusOk,
+.briefingStatusPartial,
+.briefingStatusError,
+.briefingEventId {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  border: 1px solid var(--border-strong);
+}
+
+.briefingBadgeCron {
+  background: var(--badge-bg);
+  color: var(--badge-text);
+  border-color: var(--accent);
+}
+
+.briefingBadgeWebhook {
+  background: var(--surface-elevated);
+  color: var(--foreground);
+}
+
+.briefingBadgeManual {
+  background: var(--surface-muted);
+  color: var(--muted);
+}
+
+.briefingStatusOk {
+  background: rgba(22, 163, 74, 0.12);
+  color: #15803d;
+  border-color: rgba(22, 163, 74, 0.35);
+}
+
+.briefingStatusPartial {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+  border-color: rgba(217, 119, 6, 0.35);
+}
+
+.briefingStatusError {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+  border-color: rgba(220, 38, 38, 0.35);
+}
+
+.briefingEventId {
+  background: var(--background);
+  color: var(--muted);
+  font-family: var(--font-geist-mono), monospace;
+}
+
+.briefingPreviewRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.briefingPreview {
+  font-size: 0.9rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.briefingExpandLabel {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.briefingContent {
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-elevated);
+  font-size: 0.9rem;
+  line-height: 1.58;
+  color: var(--foreground);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.briefingLink {
+  color: var(--accent);
+  text-decoration: underline;
+  word-break: break-all;
+}

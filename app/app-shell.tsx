@@ -11,6 +11,7 @@ import {
 import AppearanceSettings from "./appearance-settings";
 import {
   IconAnalysis,
+  IconBriefing,
   IconChat,
   IconClose,
   IconCompass,
@@ -341,6 +342,15 @@ export default function AppShell({
             >
               <IconMission size={17} className={styles.navIcon} />
               <span>Misje</span>
+            </Link>
+            <Link
+              href="/briefings"
+              aria-current={pathname === "/briefings" ? "page" : undefined}
+              className={pathname === "/briefings" ? styles.sidebarItemActive : styles.sidebarItem}
+              onClick={closeMobile}
+            >
+              <IconBriefing size={17} className={styles.navIcon} />
+              <span>Briefingi</span>
             </Link>
           </nav>
         </div>

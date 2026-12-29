@@ -8,7 +8,11 @@
     "start": "next start",
     "lint": "eslint",
     "briefing:test": "node scripts/briefing-test.mjs",
-    "briefing:prod": "node scripts/briefing-prod.mjs"
+    "briefing:prod": "node scripts/briefing-prod.mjs",
+    "webhook:test": "node scripts/webhook-test.mjs",
+    "webhook:test:bad-secret": "node scripts/webhook-test-bad-secret.mjs",
+    "webhook:test:bad-data": "node scripts/webhook-test-bad-data.mjs",
+    "webhook:test:zajecia": "node scripts/webhook-test-zajecia.mjs"
   },
   "dependencies": {
     "@ai-sdk/react": "4.0.166",

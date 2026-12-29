@@ -12,3 +12,7 @@ create table if not exists public.briefings (
 -- RLS włączony i żadnych polityk: tabelę czyta i zapisuje tylko serwer kluczem secret.
 alter table public.briefings enable row level security;
 grant all on table public.briefings to service_role;
+
+-- Numer zdarzenia z webhooka. Baza nie przyjmie dwóch wierszy z tym samym numerem.
+alter table public.briefings add column if not exists event_id text;
+create unique index if not exists briefings_event_id_key on public.briefings (event_id);
