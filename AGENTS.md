@@ -7,3 +7,9 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Wyjątki bezpieczeństwa dla automatyzacji (Lekcja 9)
+
+1. Tabela `public.briefings` korzysta z serwerowego połączenia z kluczem secret (`lib/supabase.ts`), ponieważ harmonogram (cron) i webhook nie mają zalogowanej osoby. Nadal nie wolno używać klucza secret do czytania ani zapisywania prywatnych tabel użytkowników (`conversations`, `messages`, `user_profiles`, `mission_runs`).
+2. Endpointy dla automatu (`/api/cron/*`, `/api/webhook`) weryfikują sekret z nagłówka `Authorization: Bearer <sekret>` zamiast sesji zalogowanej osoby i zwracają `401` przy braku lub niezgodności sekretu, zanim wywołają model lub zapiszą dane w bazie.
+

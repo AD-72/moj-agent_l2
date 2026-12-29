@@ -31,6 +31,13 @@ export function getEmbeddingModelName(): string {
   return model;
 }
 
+export function getBriefingModelName(): string {
+  assertServerOnly();
+  const briefingModel = process.env.OPENROUTER_BRIEFING_MODEL?.trim();
+  if (briefingModel) return briefingModel;
+  return getChatModelName();
+}
+
 export function isEmbeddingModelConfigured(): boolean {
   assertServerOnly();
   return Boolean(process.env.OPENROUTER_API_KEY?.trim() && process.env.OPENROUTER_EMBEDDING_MODEL?.trim());
@@ -49,6 +56,10 @@ export function getOpenRouterProvider() {
 
 export function getChatModel() {
   return getOpenRouterProvider()(getChatModelName());
+}
+
+export function getBriefingModel() {
+  return getOpenRouterProvider()(getBriefingModelName());
 }
 
 export function getEmbeddingModel() {

@@ -13,7 +13,8 @@ export function isSupabaseConfigured(): boolean {
   return Boolean(process.env.SUPABASE_URL?.trim() && process.env.SUPABASE_SECRET_KEY?.trim());
 }
 
-// Klient Supabase działa wyłącznie na serwerze i używa klucza secret (omija RLS bezpiecznie po weryfikacji sesji).
+// Klient Supabase działa wyłącznie na serwerze i używa klucza secret (wyłącznie do tabel wspólnych:
+// baza wiedzy documents/chunks oraz briefingi/webhooki briefings — nigdy do prywatnych tabel użytkowników).
 export function getSupabaseClient(): SupabaseClient {
   assertServerOnly();
   if (cachedClient) return cachedClient;
