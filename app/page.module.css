@@ -2801,8 +2801,15 @@
   overflow: hidden;
 }
 
+.briefingCardBar {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+}
+
 .briefingCardToggle {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2816,6 +2823,32 @@
 
 .briefingCardToggle:hover {
   background: var(--surface-muted);
+}
+
+.briefingDeleteBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  border: 0;
+  border-left: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.briefingDeleteBtn:hover:not(:disabled) {
+  background: rgba(220, 38, 38, 0.1);
+  color: #b91c1c;
+}
+
+.briefingDeleteBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .briefingCardTop {
@@ -2842,6 +2875,7 @@
 .briefingBadgeCron,
 .briefingBadgeManual,
 .briefingBadgeWebhook,
+.briefingBadgeSummary,
 .briefingStatusOk,
 .briefingStatusPartial,
 .briefingStatusError,
@@ -2869,6 +2903,31 @@
 .briefingBadgeManual {
   background: var(--surface-muted);
   color: var(--muted);
+}
+
+.briefingBadgeSummary {
+  background: var(--accent);
+  color: var(--accent-contrast, #ffffff);
+  border-color: var(--accent);
+}
+
+.briefingCleanupBanner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--accent);
+  background: var(--badge-bg);
+  color: var(--foreground);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.briefingCleanupActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .briefingStatusOk {
