@@ -3,6 +3,12 @@ import type { SerializeOptions } from "cookie";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { sanitizeNextPath } from "@/lib/auth-redirect";
+import {
+  encodeGoogleCalendarCookie,
+  GOOGLE_CALENDAR_COOKIE,
+  googleCalendarCookieOptions,
+  peekGoogleCalendarCookieUid,
+} from "@/lib/google-calendar";
 import { getProfile, mergeProfile } from "@/lib/profile";
 import { isPublicSupabaseConfigured } from "@/lib/supabase/server";
 import { extractUserDisplayInfo } from "@/lib/user-display";
@@ -33,6 +39,9 @@ export async function GET(request: Request) {
   const flowId = searchParams.get("sb_flow_id");
   const nextPath = sanitizeNextPath(searchParams.get("next"));
   const oauthError = searchParams.get("error");
+  const nextUrlParsed = new URL(nextPath, "http://localhost");
+  const isCalendarConnectFlow =
+    nextUrlParsed.pathname === "/misje" && nextUrlParsed.searchParams.get("gcal") === "1";
 
   function redirectToLogin(authError: string): NextResponse {
     const loginUrl = new URL("/login", baseOrigin);
@@ -43,11 +52,25 @@ export async function GET(request: Request) {
     return withNoStore(NextResponse.redirect(loginUrl));
   }
 
+  function redirectToCalendarMission(gcalError: string): NextResponse {
+    const missionUrl = new URL("/misje", baseOrigin);
+    missionUrl.searchParams.set("mission", "plan-tygodnia");
+    missionUrl.searchParams.set("gcalError", gcalError);
+    return withNoStore(NextResponse.redirect(missionUrl));
+  }
+
   if (oauthError) {
-    return redirectToLogin(oauthError === "access_denied" ? "cancelled" : "oauth_failed");
+    const errorCode = oauthError === "access_denied" ? "cancelled" : "oauth_failed";
+    if (isCalendarConnectFlow) {
+      return redirectToCalendarMission(errorCode);
+    }
+    return redirectToLogin(errorCode);
   }
 
   if (!code || !isPublicSupabaseConfigured()) {
+    if (isCalendarConnectFlow) {
+      return redirectToCalendarMission("oauth_failed");
+    }
     return redirectToLogin("missing_code");
   }
 
@@ -75,14 +98,19 @@ export async function GET(request: Request) {
     },
   });
 
-  const { error } = await supabase.auth.exchangeCodeForSession(
+  const { data, error } = await supabase.auth.exchangeCodeForSession(
     code,
     flowId ? { flowId } : undefined,
   );
 
   if (error) {
+    if (isCalendarConnectFlow) {
+      return redirectToCalendarMission("oauth_failed");
+    }
     return redirectToLogin("exchange_failed");
   }
+
+  let sessionUserId = data.user?.id ?? data.session?.user?.id ?? null;
 
   // Jeśli profil użytkownika nie ma jeszcze imienia, zapisujemy imię pobrane z konta Google.
   try {
@@ -90,6 +118,7 @@ export async function GET(request: Request) {
       data: { user },
     } = await supabase.auth.getUser();
     if (user) {
+      sessionUserId = user.id;
       const info = extractUserDisplayInfo(user);
       if (info.firstName) {
         const existing = await getProfile(supabase);
@@ -103,9 +132,31 @@ export async function GET(request: Request) {
   }
 
   const targetUrl = new URL(nextPath, baseOrigin);
+  const providerToken = data.session?.provider_token ?? null;
+
+  if (isCalendarConnectFlow && !providerToken) {
+    targetUrl.searchParams.delete("gcal");
+    targetUrl.searchParams.set("gcalError", "no_token");
+  }
+
   const redirectResponse = NextResponse.redirect(targetUrl);
   for (const { name, value, options } of pendingCookies) {
     redirectResponse.cookies.set(name, value, options);
   }
+
+  if (isCalendarConnectFlow && providerToken && sessionUserId) {
+    redirectResponse.cookies.set(
+      GOOGLE_CALENDAR_COOKIE,
+      encodeGoogleCalendarCookie(sessionUserId, providerToken),
+      googleCalendarCookieOptions(),
+    );
+  } else if (!isCalendarConnectFlow) {
+    const existingCalendarCookie = cookieStore.get(GOOGLE_CALENDAR_COOKIE)?.value;
+    const cookieUid = peekGoogleCalendarCookieUid(existingCalendarCookie);
+    if (existingCalendarCookie && (!sessionUserId || cookieUid !== sessionUserId)) {
+      redirectResponse.cookies.set(GOOGLE_CALENDAR_COOKIE, "", googleCalendarCookieOptions(0));
+    }
+  }
+
   return withNoStore(redirectResponse);
 }

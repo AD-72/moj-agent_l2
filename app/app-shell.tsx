@@ -18,7 +18,9 @@ import {
   IconHistory,
   IconKnowledge,
   IconLogout,
+  IconMail,
   IconMenu,
+  IconMission,
   IconPalette,
   IconPlus,
   IconProfile,
@@ -319,6 +321,26 @@ export default function AppShell({
             >
               <IconDashboard size={17} className={styles.navIcon} />
               <span>Dashboard</span>
+            </Link>
+            <Link
+              href="/email-triage"
+              aria-current={pathname === "/email-triage" ? "page" : undefined}
+              className={
+                pathname === "/email-triage" ? styles.sidebarItemActive : styles.sidebarItem
+              }
+              onClick={closeMobile}
+            >
+              <IconMail size={17} className={styles.navIcon} />
+              <span>Triage</span>
+            </Link>
+            <Link
+              href="/misje"
+              aria-current={pathname === "/misje" ? "page" : undefined}
+              className={pathname === "/misje" ? styles.sidebarItemActive : styles.sidebarItem}
+              onClick={closeMobile}
+            >
+              <IconMission size={17} className={styles.navIcon} />
+              <span>Misje</span>
             </Link>
           </nav>
         </div>

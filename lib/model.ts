@@ -54,3 +54,7 @@ export function getChatModel() {
 export function getEmbeddingModel() {
   return getOpenRouterProvider().textEmbeddingModel(getEmbeddingModelName());
 }
+
+export function createWebSearchTool(maxResults = 3) {
+  return getOpenRouterProvider().tools.webSearch({ maxResults, engine: "native" });
+}

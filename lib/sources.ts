@@ -24,6 +24,30 @@ export function collectSources(parts: ReadonlyArray<{ type: string; url?: unknow
   return result;
 }
 
+// Zbiera rzeczywiste źródła URL zwrócone bezpośrednio przez generateText / streamText (bez adresów z tekstu modelu).
+export function collectModelSources(
+  sources: ReadonlyArray<{ sourceType?: unknown; url?: unknown; title?: unknown }>,
+): Source[] {
+  const seen = new Set<string>();
+  const result: Source[] = [];
+  for (const src of sources) {
+    if (src.sourceType !== "url" || typeof src.url !== "string") continue;
+    let parsed: URL;
+    try {
+      parsed = new URL(src.url);
+    } catch {
+      continue;
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") continue;
+    if (seen.has(parsed.href)) continue;
+    seen.add(parsed.href);
+    const title =
+      typeof src.title === "string" && src.title.trim() ? src.title.trim() : parsed.hostname;
+    result.push({ url: parsed.href, title });
+  }
+  return result;
+}
+
 // „pobrano:” w czasie polskim, np. 10.11.2026, 14:05.
 export function formatRetrieved(iso: string | undefined): string | null {
   if (!iso) return null;

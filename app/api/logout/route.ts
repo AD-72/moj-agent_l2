@@ -1,3 +1,5 @@
+import { NextResponse } from "next/server";
+import { GOOGLE_CALENDAR_COOKIE, googleCalendarCookieOptions } from "@/lib/google-calendar";
 import { createServerSupabaseClient, isPublicSupabaseConfigured } from "@/lib/supabase/server";
 
 function isSameOrigin(req: Request): boolean {
@@ -31,7 +33,7 @@ export async function POST(req: Request) {
     }
   }
 
-  return Response.json(
+  const response = NextResponse.json(
     { ok: true },
     {
       headers: {
@@ -39,4 +41,6 @@ export async function POST(req: Request) {
       },
     },
   );
+  response.cookies.set(GOOGLE_CALENDAR_COOKIE, "", googleCalendarCookieOptions(0));
+  return response;
 }
